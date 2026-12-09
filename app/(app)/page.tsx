@@ -40,7 +40,8 @@ export default function Dashboard() {
       </div>
 
       <div className="kpis">
-        <div className="kpi"><span>Saldo disponible</span><strong className={balance.available < 0 ? "bad" : ""}>{money(balance.available)}</strong><small>+ {money(balance.saved)} ahorrado</small></div>
+        <div className="kpi"><span>Saldo total (acumulado)</span><strong className={balance.total < 0 ? "bad" : ""}>{money(balance.total)}</strong><small>todo tu dinero a fin de {monthLabel(month)}</small></div>
+        <div className="kpi"><span>Libre para gastar</span><strong className={balance.available < 0 ? "bad" : ""}>{money(balance.available)}</strong><small>{money(balance.assigned)} en fondos · <Link href="/ahorros">ver</Link></small></div>
         <div className="kpi"><span>Ingresos del mes</span><strong>{money(earned)}</strong></div>
         <div className="kpi"><span>Egresos del mes</span><strong>{money(spent)}</strong><small>Mes anterior: {money(previous)}</small></div>
         {projected != null

@@ -6,7 +6,11 @@ export type Source = "manual" | "voz" | "texto" | "boleta" | "excel";
 export interface Category { id: number; name: string; type: TxType; budget: number | null; isSavings: boolean; archived: boolean }
 /** Los montos siempre van en céntimos. */
 export interface Tx { id: number; date: string; type: TxType; categoryId: number; concept: string; amount: number; note: string; tag: Tag; source: Source }
-export interface Goal { id: number; name: string; target: number; targetDate: string | null }
+export const KINDS = ["ahorro", "inversion", "prestamo", "otro"] as const;
+export type Kind = (typeof KINDS)[number];
+export const KIND_LABEL: Record<Kind, string> = { ahorro: "Ahorro", inversion: "Inversión (ETF, etc.)", prestamo: "Préstamo (dinero prestado)", otro: "Otro" };
+/** Un fondo es un lugar donde asignas parte de tu saldo. La meta (target) es opcional. */
+export interface Goal { id: number; name: string; kind: Kind; target: number | null; targetDate: string | null }
 export interface Contribution { id: number; goalId: number; date: string; amount: number }
 export interface Recurring { id: number; concept: string; categoryId: number; amount: number; day: number }
 export interface Widget { id: string; visible: boolean; wide: boolean }

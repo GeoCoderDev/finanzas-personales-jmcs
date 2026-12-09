@@ -19,7 +19,7 @@ export async function loadState(): Promise<AppState> {
   const [cats, txs, goals, contributions, recurring, settings] = await Promise.all([
     categories(),
     transactions(),
-    q(`SELECT id, name, target_cents AS target, target_date AS "targetDate" FROM goals ORDER BY id`),
+    q(`SELECT id, name, kind, target_cents AS target, target_date AS "targetDate" FROM goals ORDER BY id`),
     q(`SELECT id, goal_id AS "goalId", date, amount_cents AS amount FROM contributions ORDER BY date DESC, id DESC`),
     q(`SELECT id, concept, category_id AS "categoryId", amount_cents AS amount, day_of_month AS day FROM recurring ORDER BY day_of_month`),
     q(`SELECT key, value FROM settings`),

@@ -29,6 +29,8 @@ CREATE TABLE IF NOT EXISTS goals (
   target_date DATE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+ALTER TABLE goals ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'ahorro' CHECK (kind IN ('ahorro','inversion','prestamo','otro'));
+ALTER TABLE goals ALTER COLUMN target_cents DROP NOT NULL;
 CREATE TABLE IF NOT EXISTS contributions (
   id SERIAL PRIMARY KEY,
   goal_id INTEGER NOT NULL REFERENCES goals(id) ON DELETE CASCADE,

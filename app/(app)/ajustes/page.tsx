@@ -2,7 +2,8 @@
 import { useState } from "react";
 import { api, useStore } from "@/components/store";
 import { knownConcepts, similarity } from "@/lib/concepts";
-import { toCents } from "@/lib/format";
+import * as A from "@/lib/analytics";
+import { money, toCents } from "@/lib/format";
 import type { Category, TxType } from "@/lib/types";
 
 function CategoryRow({ c }: { c: Category }) {
@@ -22,6 +23,7 @@ export default function Ajustes() {
   const { state, run } = useStore();
   const [category, setCategory] = useState<{ name: string; type: TxType }>({ name: "", type: "egreso" });
   const [merge, setMerge] = useState<{ type: TxType; from: string; to: string }>({ type: "egreso", from: "", to: "" });
+  const total = A.balances(state, "9999-12").total;
   const known = knownConcepts(state.transactions);
   const names = [...new Set(state.transactions.filter((t) => t.type === merge.type).map((t) => t.concept))].sort((a, b) => a.localeCompare(b));
   // Pares de conceptos que podrían ser el mismo
@@ -34,6 +36,16 @@ export default function Ajustes() {
       <div className="grid">
         <section className="card stack">
           <h2 style={{ margin: 0 }}>General</h2>
+          <form className="stack" onSubmit={async (e) => {
+            e.preventDefault();
+            const real = toCents(new FormData(e.currentTarget).get("real") as string);
+            if (!Number.isFinite(real)) return;
+            await run(() => api("/api/settings", "PUT", { initialBalance: state.settings.initialBalance + real - total }), "Saldo cuadrado");
+          }}>
+            <div>Saldo total según la app: <b>{money(total)}</b> <span className="muted small">(todo tu dinero, incluidos ahorros e inversiones)</span></div>
+            <div className="row"><input name="real" type="number" step="0.01" placeholder="Tu saldo real hoy (S/)" aria-label="Saldo real hoy" required /><button>Cuadrar saldo</button></div>
+            <p className="muted small" style={{ margin: 0 }}>Ajusta el saldo inicial para que el total coincida con tu dinero real.</p>
+          </form>
           <label className="field">Saldo inicial (lo que tenías antes del primer registro)
             <input key={state.settings.initialBalance} type="number" step="0.01" defaultValue={state.settings.initialBalance / 100}
               onBlur={(e) => { const v = toCents(e.target.value || "0"); if (v !== state.settings.initialBalance) run(() => api("/api/settings", "PUT", { initialBalance: v }), "Saldo inicial guardado"); }} />

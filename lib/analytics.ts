@@ -24,12 +24,18 @@ export function expenses(s: AppState) {
 }
 export const incomes = (s: AppState) => s.transactions.filter((t) => t.type === "ingreso");
 
+/** Todo es acumulado hasta el mes indicado. "total" es todo tu dinero; "available" es lo que no está asignado a ningún fondo. */
 export function balances(s: AppState, upToMonth: string) {
   const upTo = <T extends { date: string }>(rows: T[]) => rows.filter((r) => r.date.slice(0, 7) <= upToMonth);
   const savings = savingsIds(s.categories);
   const total = s.settings.initialBalance + sum(upTo(incomes(s))) - sum(upTo(expenses(s)));
-  const saved = sum(upTo(s.transactions.filter((t) => t.type === "egreso" && savings.has(t.categoryId)))) + sum(upTo(s.contributions));
-  return { total, saved, available: total - saved };
+  const savingsCat = sum(upTo(s.transactions.filter((t) => t.type === "egreso" && savings.has(t.categoryId))));
+  const kindOf = new Map(s.goals.map((g) => [g.id, g.kind]));
+  const by = { ahorro: 0, inversion: 0, prestamo: 0, otro: 0 };
+  for (const c of upTo(s.contributions)) by[kindOf.get(c.goalId) ?? "ahorro"] += c.amount;
+  const saved = savingsCat + by.ahorro;
+  const assigned = saved + by.inversion + by.prestamo + by.otro;
+  return { total, saved, savingsCat, invested: by.inversion, lent: by.prestamo, other: by.otro, assigned, available: total - assigned };
 }
 
 export const inMonth = <T extends { date: string }>(rows: T[], ym: string) => rows.filter((r) => r.date.startsWith(ym));

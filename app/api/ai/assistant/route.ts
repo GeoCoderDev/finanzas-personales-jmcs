@@ -18,7 +18,7 @@ export const POST = handler(async (req) => {
     groupSum(rows, key).map((g) => `${g.key} | ${money(g.amount)} | ${g.count}`).join("\n");
   const b = balances(s, month);
 
-  const context = `Hoy: ${s.today}. Saldo disponible ${money(b.available)}, ahorrado ${money(b.saved)}.
+  const context = `Hoy: ${s.today}. Saldo libre ${money(b.available)}, ahorrado ${money(b.saved)}.
 INGRESOS (mes | total | cantidad)
 ${table(recent(incomes(s)), (t) => t.date.slice(0, 7))}
 GASTOS POR MES
@@ -28,7 +28,8 @@ ${table(recent(expenses(s)), (t) => `${t.date.slice(0, 7)} ${name.get(t.category
 GASTOS POR MES Y CONCEPTO (con categoría y etiqueta)
 ${table(recent(expenses(s)), (t) => `${t.date.slice(0, 7)} ${t.concept} [${name.get(t.categoryId)}] ${t.tag}`)}
 PRESUPUESTOS DEL MES: ${budgetStatus(s, month).map((x) => `${x.name} ${money(x.spent)}/${money(x.budget)}`).join("; ") || "sin definir"}
-METAS: ${s.goals.map((g) => `${g.name} ${money(s.contributions.filter((c) => c.goalId === g.id).reduce((a, c) => a + c.amount, 0))}/${money(g.target)} ${g.targetDate ?? ""}`).join("; ") || "ninguna"}
+FONDOS: ${s.goals.map((g) => `${g.name} (${g.kind}) ${money(s.contributions.filter((c) => c.goalId === g.id).reduce((a, c) => a + c.amount, 0))}${g.target ? `/${money(g.target)}` : ""}`).join("; ") || "ninguno"}
+Saldo total ${money(b.total)}, libre ${money(b.available)}, invertido ${money(b.invested)}, prestado ${money(b.lent)}.
 PATRONES DETECTADOS: ${insights(s, month).map((i) => `${i.title}: ${i.detail}`).join(" / ") || "ninguno"}`;
 
   const answer = await generate(

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const links = [["/", "Dashboard"], ["/registrar", "Registrar"], ["/movimientos", "Movimientos"], ["/patrones", "Patrones e IA"],
-  ["/ahorros", "Ahorros"], ["/presupuestos", "Presupuestos"], ["/importar", "Importar"], ["/ajustes", "Ajustes"]];
+  ["/ahorros", "Ahorros y fondos"], ["/presupuestos", "Presupuestos"], ["/importar", "Importar"], ["/ajustes", "Ajustes"]];
 
 export function Nav() {
   const path = usePathname();

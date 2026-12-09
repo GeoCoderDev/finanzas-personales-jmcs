@@ -85,7 +85,7 @@ describe("cálculos", () => {
     settings: { initialBalance: 100000, smallExpense: 1000, dashboard: [] },
   };
   it("saldo acumulado: el ahorro no es gasto, pero no está disponible", () => {
-    expect(balances(state, "2026-12")).toEqual({ total: 200000 - 131000, saved: 15000, available: 54000 });
+    expect(balances(state, "2026-12")).toMatchObject({ total: 200000 - 131000, saved: 15000, assigned: 15000, available: 54000 });
   });
   it("alerta presupuesto excedido", () => expect(insights(state, "2026-12")[0].title).toBe("Te pasaste en Comida"));
   it("sugiere pagos fijos", () => expect(suggestedFixed(state)[0]).toMatchObject({ concept: "Alquiler", day: 2 }));

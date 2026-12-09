@@ -4,7 +4,7 @@ import { useState } from "react";
 import * as A from "@/lib/analytics";
 import { conceptKey } from "@/lib/concepts";
 import { money, shortMonth, dayLabel } from "@/lib/format";
-import type { AppState, Widget } from "@/lib/types";
+import { KIND_LABEL, type AppState, type Widget } from "@/lib/types";
 import { Columns, Donut, Lines, Ranking } from "./charts";
 
 type Props = { state: AppState; month: string };
@@ -72,15 +72,15 @@ function Fixed({ state, month }: Props) {
 }
 
 export function Goals({ state }: { state: AppState }) {
-  if (!state.goals.length) return <p className="muted">Sin metas todavía. <Link href="/ahorros">Crear una</Link></p>;
+  if (!state.goals.length) return <p className="muted">Sin fondos todavía. <Link href="/ahorros">Crear uno</Link></p>;
   return (
     <div className="stack" style={{ gap: 10 }}>
       {state.goals.map((g) => {
         const saved = A.sum(state.contributions.filter((c) => c.goalId === g.id));
         return (
           <div key={g.id}>
-            <div className="row between small"><span>{g.name} <span className="muted">{Math.round((saved / g.target) * 100)}%</span></span><span className="num">{money(saved)} / {money(g.target)}</span></div>
-            <div className="track"><i style={{ width: `${Math.min(saved / g.target, 1) * 100}%`, background: "var(--s3)" }} /></div>
+            <div className="row between small"><span>{g.name} <span className="muted">{g.target ? `${Math.round((saved / g.target) * 100)}%` : KIND_LABEL[g.kind].split(" ")[0]}</span></span><span className="num">{money(saved)}{g.target ? ` / ${money(g.target)}` : ""}</span></div>
+            {g.target ? <div className="track"><i style={{ width: `${Math.min(saved / g.target, 1) * 100}%`, background: "var(--s3)" }} /></div> : null}
           </div>
         );
       })}
@@ -104,7 +104,7 @@ export const WIDGETS: { id: string; title: string; wide?: boolean; hidden?: bool
   { id: "pace", title: "Gasto acumulado vs mes anterior", render: ({ state, month }) => <Lines x="day" series={[{ key: "actual", label: "Este mes" }, { key: "anterior", label: "Mes anterior" }]} data={A.cumulative(state, month)} /> },
   { id: "concepts", title: "Detalle de una categoría", render: (p) => <ConceptBreakdown {...p} /> },
   { id: "fixed", title: "Pagos fijos del mes", render: (p) => <Fixed {...p} /> },
-  { id: "goals", title: "Metas de ahorro", render: ({ state }) => <Goals state={state} /> },
+  { id: "goals", title: "Fondos y metas", render: ({ state }) => <Goals state={state} /> },
   { id: "top", title: "Top 10 conceptos", hidden: true, render: ({ state, month }) => <Ranking data={byConcept(A.inMonth(A.expenses(state), month)).slice(0, 10)} /> },
   { id: "small", title: "Gastos hormiga", hidden: true, render: ({ state, month }) => <Ranking empty="No hay gastos pequeños repetidos." data={A.smallExpenses(state, month).repeated.map((r) => ({ name: r.concept, amount: r.amount, detail: `${r.count}×` }))} /> },
   { id: "tags", title: "Gastos por etiqueta", hidden: true, render: ({ state, month }) => <Ranking data={A.groupSum(A.inMonth(A.expenses(state), month), (t) => t.tag).map((g) => ({ name: g.key, amount: g.amount, detail: `${g.count}×` }))} /> },
