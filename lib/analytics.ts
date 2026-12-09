@@ -1,0 +1,179 @@
+import { addMonths, daysInMonth, money } from "./format";
+import { conceptKey } from "./concepts";
+import type { AppState, Category, Tx } from "./types";
+
+export const sum = (rows: { amount: number }[]) => rows.reduce((s, r) => s + r.amount, 0);
+
+export function groupSum<T extends { amount: number }, K>(rows: T[], key: (r: T) => K) {
+  const map = new Map<K, { key: K; amount: number; count: number; rows: T[] }>();
+  for (const r of rows) {
+    const k = key(r);
+    const g = map.get(k) ?? { key: k, amount: 0, count: 0, rows: [] };
+    g.amount += r.amount; g.count++; g.rows.push(r);
+    map.set(k, g);
+  }
+  return [...map.values()].sort((a, b) => b.amount - a.amount);
+}
+
+const savingsIds = (cats: Category[]) => new Set(cats.filter((c) => c.isSavings).map((c) => c.id));
+
+/** Gastos reales: los movimientos a categorías de ahorro no cuentan como gasto. */
+export function expenses(s: AppState) {
+  const savings = savingsIds(s.categories);
+  return s.transactions.filter((t) => t.type === "egreso" && !savings.has(t.categoryId));
+}
+export const incomes = (s: AppState) => s.transactions.filter((t) => t.type === "ingreso");
+
+export function balances(s: AppState, upToMonth: string) {
+  const upTo = <T extends { date: string }>(rows: T[]) => rows.filter((r) => r.date.slice(0, 7) <= upToMonth);
+  const savings = savingsIds(s.categories);
+  const total = s.settings.initialBalance + sum(upTo(incomes(s))) - sum(upTo(expenses(s)));
+  const saved = sum(upTo(s.transactions.filter((t) => t.type === "egreso" && savings.has(t.categoryId)))) + sum(upTo(s.contributions));
+  return { total, saved, available: total - saved };
+}
+
+export const inMonth = <T extends { date: string }>(rows: T[], ym: string) => rows.filter((r) => r.date.startsWith(ym));
+
+export function monthlyFlow(s: AppState, ym: string, count = 6) {
+  return Array.from({ length: count }, (_, i) => addMonths(ym, i - count + 1)).map((m) => ({
+    month: m, ingresos: sum(inMonth(incomes(s), m)), egresos: sum(inMonth(expenses(s), m)), saldo: balances(s, m).available,
+  }));
+}
+
+/** Gasto acumulado día a día del mes elegido contra el anterior. */
+export function cumulative(s: AppState, ym: string) {
+  const prev = addMonths(ym, -1);
+  const lastDay = ym === s.today.slice(0, 7) ? Number(s.today.slice(8)) : daysInMonth(ym);
+  const cur = inMonth(expenses(s), ym), old = inMonth(expenses(s), prev);
+  let a = 0, b = 0;
+  return Array.from({ length: Math.max(daysInMonth(ym), daysInMonth(prev)) }, (_, i) => {
+    const d = i + 1;
+    a += sum(cur.filter((t) => Number(t.date.slice(8)) === d));
+    b += sum(old.filter((t) => Number(t.date.slice(8)) === d));
+    return { day: d, actual: d <= lastDay ? a : null, anterior: d <= daysInMonth(prev) ? b : null };
+  });
+}
+
+export const WEEKDAYS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
+export const weekday = (date: string) => (new Date(date + "T00:00:00Z").getUTCDay() + 6) % 7;
+
+export function byWeekday(rows: Tx[]) {
+  return WEEKDAYS.map((name, i) => ({ name, amount: sum(rows.filter((t) => weekday(t.date) === i)) }));
+}
+
+/** Gastos pequeños y repetidos del mes. */
+export function smallExpenses(s: AppState, ym: string) {
+  const small = inMonth(expenses(s), ym).filter((t) => t.amount <= s.settings.smallExpense);
+  const repeated = groupSum(small, (t) => conceptKey(t.concept)).filter((g) => g.count >= 3)
+    .map((g) => ({ concept: g.rows[0].concept, amount: g.amount, count: g.count }));
+  return { total: sum(small), count: small.length, repeated };
+}
+
+export function fixedStatus(s: AppState, ym: string) {
+  const month = inMonth(s.transactions, ym);
+  return s.recurring.map((r) => {
+    const paid = month.some((t) => conceptKey(t.concept) === conceptKey(r.concept) && t.categoryId === r.categoryId);
+    const day = Math.min(r.day, daysInMonth(ym));
+    const date = `${ym}-${String(day).padStart(2, "0")}`;
+    return { ...r, paid, date, overdue: !paid && date < s.today };
+  }).sort((a, b) => a.day - b.day);
+}
+
+/** Conceptos que se repiten mes a mes con monto parecido y aún no son pagos fijos. */
+export function suggestedFixed(s: AppState) {
+  const current = s.today.slice(0, 7);
+  const months = [1, 2, 3].map((i) => addMonths(current, -i));
+  const rows = expenses(s).filter((t) => months.includes(t.date.slice(0, 7)));
+  const registered = new Set(s.recurring.map((r) => conceptKey(r.concept)));
+  return groupSum(rows, (t) => conceptKey(t.concept)).filter((g) => {
+    if (registered.has(g.key) || g.count > 4) return false;
+    if (new Set(g.rows.map((t) => t.date.slice(0, 7))).size < 3) return false;
+    const avg = g.amount / g.count;
+    return g.rows.every((t) => Math.abs(t.amount - avg) <= avg * 0.15);
+  }).map((g) => {
+    const last = g.rows.reduce((a, b) => (b.date > a.date ? b : a));
+    return { concept: last.concept, categoryId: last.categoryId, amount: last.amount, day: Number(last.date.slice(8)) };
+  });
+}
+
+/** Proyección de gasto al cierre: pagos fijos pendientes + ritmo del gasto variable. */
+export function projection(s: AppState, ym: string) {
+  if (ym !== s.today.slice(0, 7)) return null;
+  const day = Number(s.today.slice(8));
+  const spent = inMonth(expenses(s), ym).filter((t) => t.date <= s.today);
+  const fixedKeys = new Set(s.recurring.map((r) => conceptKey(r.concept)));
+  const variable = (rows: Tx[]) => sum(rows.filter((t) => !fixedKeys.has(conceptKey(t.concept)) && t.tag !== "emergencia"));
+  // Con pocos días del mes, el ritmo se mezcla con el promedio de los 3 meses previos.
+  const history = [1, 2, 3].map((i) => addMonths(ym, -i)).map((m) => ({ m, v: variable(inMonth(expenses(s), m)) })).filter((x) => x.v > 0);
+  const pace = variable(spent) / day;
+  const usual = history.length ? history.reduce((a, x) => a + x.v / daysInMonth(x.m), 0) / history.length : pace;
+  const weight = Math.min(day / 15, 1);
+  const daily = pace * weight + usual * (1 - weight);
+  const pending = sum(fixedStatus(s, ym).filter((r) => !r.paid));
+  return Math.round(sum(spent) + pending + daily * (daysInMonth(ym) - day));
+}
+
+export function budgetStatus(s: AppState, ym: string) {
+  const month = inMonth(s.transactions, ym);
+  return s.categories.filter((c) => c.type === "egreso" && c.budget && !c.archived).map((c) => {
+    const spent = sum(month.filter((t) => t.categoryId === c.id));
+    return { id: c.id, name: c.name, budget: c.budget!, spent, ratio: spent / c.budget! };
+  }).sort((a, b) => b.ratio - a.ratio);
+}
+
+export interface Insight { level: "alerta" | "aviso" | "bien"; title: string; detail: string }
+
+export function insights(s: AppState, ym: string): Insight[] {
+  const out: Insight[] = [];
+  const all = expenses(s), month = inMonth(all, ym), total = sum(month);
+  const name = (id: number) => s.categories.find((c) => c.id === id)?.name ?? "?";
+  const cutoff = ym === s.today.slice(0, 7) ? Number(s.today.slice(8)) : 31;
+
+  for (const b of budgetStatus(s, ym)) {
+    // En categorías de ahorro superar el monto es bueno, no una alerta.
+    if (s.categories.find((c) => c.id === b.id)?.isSavings) continue;
+    if (b.ratio > 1) out.push({ level: "alerta", title: `Te pasaste en ${b.name}`, detail: `${money(b.spent)} de ${money(b.budget)} (${money(b.spent - b.budget)} de más).` });
+    else if (b.ratio >= 0.8) out.push({ level: "aviso", title: `${b.name} está al ${Math.round(b.ratio * 100)}%`, detail: `Te quedan ${money(b.budget - b.spent)}.` });
+  }
+
+  // Comparación con los mismos días de hasta 3 meses anteriores
+  const previous = [1, 2, 3].map((i) => addMonths(ym, -i)).filter((m) => inMonth(all, m).length > 0);
+  if (previous.length) {
+    const past = all.filter((t) => previous.includes(t.date.slice(0, 7)) && Number(t.date.slice(8)) <= cutoff);
+    for (const g of groupSum(month, (t) => t.categoryId)) {
+      const avg = sum(past.filter((t) => t.categoryId === g.key)) / previous.length;
+      if (avg > 0 && g.amount > avg * 1.3 && g.amount - avg >= 2000)
+        out.push({ level: "aviso", title: `${name(g.key)} subió ${Math.round((g.amount / avg - 1) * 100)}%`, detail: `Llevas ${money(g.amount)}; a estas alturas sueles ir en ${money(Math.round(avg))}.` });
+      else if (avg > 0 && g.amount < avg * 0.7 && avg - g.amount >= 2000)
+        out.push({ level: "bien", title: `Bajaste en ${name(g.key)}`, detail: `${money(g.amount)} frente a ${money(Math.round(avg))} habituales.` });
+    }
+  }
+
+  const small = smallExpenses(s, ym);
+  if (small.repeated.length && total > 0) {
+    const t = small.repeated.slice(0, 3).map((r) => `${r.concept} (${r.count}×, ${money(r.amount)})`).join(", ");
+    out.push({ level: "aviso", title: `Gastos hormiga: ${money(small.total)}`, detail: `${Math.round((small.total / total) * 100)}% del mes en montos de hasta ${money(s.settings.smallExpense)}. Más repetidos: ${t}.` });
+  }
+
+  const impulsive = month.filter((t) => t.tag === "impulsivo");
+  if (impulsive.length) out.push({ level: "aviso", title: `${impulsive.length} gasto(s) impulsivo(s)`, detail: `Suman ${money(sum(impulsive))}.` });
+
+  const recent = all.filter((t) => t.date.slice(0, 7) >= addMonths(ym, -2) && t.date.slice(0, 7) <= ym);
+  const days = byWeekday(recent);
+  const peak = days.reduce((a, b) => (b.amount > a.amount ? b : a));
+  if (recent.length >= 20 && peak.amount > (sum(recent) / 7) * 1.5)
+    out.push({ level: "aviso", title: `Gastas más los ${["lunes","martes","miércoles","jueves","viernes","sábados","domingos"][WEEKDAYS.indexOf(peak.name)]}`, detail: `Concentran ${Math.round((peak.amount / sum(recent)) * 100)}% del gasto de los últimos 3 meses.` });
+
+  // Montos fuera de lo normal para un concepto
+  const history = groupSum(all, (t) => conceptKey(t.concept));
+  for (const t of month) {
+    const same = history.find((g) => g.key === conceptKey(t.concept))!.rows.filter((r) => r.id !== t.id).map((r) => r.amount).sort((a, b) => a - b);
+    if (same.length < 4) continue;
+    const median = same[Math.floor(same.length / 2)];
+    if (t.amount > median * 2.5 && t.amount - median >= 1000)
+      out.push({ level: "aviso", title: `Monto inusual en ${t.concept}`, detail: `${money(t.amount)} cuando normalmente es ${money(median)}.` });
+  }
+
+  const order = { alerta: 0, aviso: 1, bien: 2 };
+  return out.sort((a, b) => order[a.level] - order[b.level]);
+}

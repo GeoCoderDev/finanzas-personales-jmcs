@@ -1,0 +1,2 @@
+{ "name": "Mis Finanzas", "short_name": "Finanzas", "start_url": "/registrar", "display": "standalone", "background_color": "#14663a", "theme_color": "#14663a",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }] }

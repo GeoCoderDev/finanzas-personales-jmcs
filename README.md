@@ -1,0 +1,53 @@
+# Mis Finanzas
+
+App de finanzas personales en Next.js + PostgreSQL con IA de Gemini. Un solo usuario, protegida con contraseña.
+
+## Probar en tu PC (Node 20.9 o superior)
+
+```bash
+npm install
+cp .env.example .env.local     # completa las variables
+npm run db:setup               # crea tablas y tus categorías
+npm run dev                    # http://localhost:3000
+```
+
+## Desplegar en Vercel
+
+1. Crea una base PostgreSQL (Neon o Supabase, desde el Marketplace de Vercel o por separado) y copia la URL *pooled*.
+2. Crea tu API key en https://aistudio.google.com
+3. Sube esta carpeta a un repositorio **privado** de GitHub e impórtalo en Vercel.
+4. En *Settings → Environment Variables* agrega las variables de la tabla.
+5. Despliega. Las tablas se crean solas durante el build (`vercel-build`).
+
+| Variable | Obligatoria | Para qué |
+|---|---|---|
+| `DATABASE_URL` | sí | Conexión PostgreSQL |
+| `APP_PASSWORD` | sí | Tu contraseña de acceso |
+| `AUTH_SECRET` | sí | Firma de sesión (32+ caracteres: `openssl rand -base64 32`) |
+| `GEMINI_API_KEY` | para la IA | Voz, texto, boletas y asistente |
+| `GEMINI_MODEL` | no | Por defecto `gemini-3.5-flash-lite` |
+| `APP_TIMEZONE` | no | Por defecto `America/Lima` |
+
+## Primeros pasos
+
+1. **Importar**: sube tu .xlsx. Así la IA conoce tus conceptos desde el inicio.
+2. **Ajustes**: revisa el saldo. Si no coincide con la realidad, corrige el *saldo inicial*. Une conceptos repetidos.
+3. **Presupuestos**: pon límites mensuales y tus pagos fijos.
+4. En el celular, abre la web y usa "Añadir a pantalla de inicio".
+
+## Cómo funciona
+
+- **Saldo disponible** = saldo inicial + ingresos − egresos − lo ahorrado (metas y categorías marcadas "es ahorro").
+- **Voz y texto** se guardan directo, con "Deshacer". Si hay una duda o un posible duplicado, primero revisas.
+- **Boletas** siempre pasan por una tabla editable.
+- **Conceptos**: la IA recibe los que ya usas y el servidor vuelve a compararlos (plurales, tildes, cantidades, errores de tipeo).
+- Los patrones y la proyección se calculan en el código; Gemini solo se usa cuando registras con IA o preguntas.
+
+## Privacidad
+
+Al usar la IA se envían a Gemini el audio, texto o imagen, tus categorías y conceptos; el asistente envía además un resumen de tus montos.
+Revisa las condiciones de tu plan de Gemini. No subas `.env.local` a GitHub.
+
+## Comandos
+
+`npm test` · `npm run typecheck` · `npm run build`
