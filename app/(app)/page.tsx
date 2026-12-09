@@ -1,11 +1,19 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, LineChart, PiggyBank, Plus, SlidersHorizontal, TrendingDown, TrendingUp, Wallet } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Switch } from "@/components/ui/switch";
+import { PageHeader, Stat } from "@/components/page";
 import { api, useStore } from "@/components/store";
 import { layout, WIDGETS } from "@/components/widgets";
 import * as A from "@/lib/analytics";
 import { addMonths, money, monthLabel } from "@/lib/format";
 import type { Widget } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 export default function Dashboard() {
   const { state, run } = useStore();
@@ -24,53 +32,72 @@ export default function Dashboard() {
     setDraft(next);
   };
   const patch = (id: string, change: Partial<Widget>) => setDraft(widgets.map((w) => (w.id === id ? { ...w, ...change } : w)));
+  const isCurrent = month >= state.today.slice(0, 7);
 
   return (
-    <div className="stack">
-      <div className="head">
-        <div className="row">
-          <button onClick={() => setMonth(addMonths(month, -1))} aria-label="Mes anterior">‹</button>
-          <h1>{monthLabel(month)}</h1>
-          <button onClick={() => setMonth(addMonths(month, 1))} aria-label="Mes siguiente" disabled={month >= state.today.slice(0, 7)}>›</button>
+    <div className="grid gap-6">
+      <PageHeader title={monthLabel(month)} description="Resumen de tu dinero este mes">
+        <div className="flex items-center rounded-lg border bg-card shadow-xs">
+          <Button variant="ghost" size="icon" onClick={() => setMonth(addMonths(month, -1))} aria-label="Mes anterior"><ChevronLeft /></Button>
+          <Button variant="ghost" size="sm" className="tabular" onClick={() => setMonth(state.today.slice(0, 7))} disabled={isCurrent}>Hoy</Button>
+          <Button variant="ghost" size="icon" onClick={() => setMonth(addMonths(month, 1))} aria-label="Mes siguiente" disabled={isCurrent}><ChevronRight /></Button>
         </div>
-        <div className="row">
-          <button onClick={() => setDraft(draft ? null : widgets)}>{draft ? "Cancelar" : "⚙ Elegir gráficos"}</button>
-          <Link className="button" href="/registrar">+ Registrar</Link>
-        </div>
-      </div>
+        <Button variant="outline" onClick={() => setDraft(widgets)}><SlidersHorizontal /> <span className="hidden sm:inline">Elegir gráficos</span></Button>
+        <Button asChild><Link href="/registrar"><Plus /> Registrar</Link></Button>
+      </PageHeader>
 
-      <div className="kpis">
-        <div className="kpi"><span>Saldo total (acumulado)</span><strong className={balance.total < 0 ? "bad" : ""}>{money(balance.total)}</strong><small>todo tu dinero a fin de {monthLabel(month)}</small></div>
-        <div className="kpi"><span>Libre para gastar</span><strong className={balance.available < 0 ? "bad" : ""}>{money(balance.available)}</strong><small>{money(balance.assigned)} en fondos · <Link href="/ahorros">ver</Link></small></div>
-        <div className="kpi"><span>Ingresos del mes</span><strong>{money(earned)}</strong></div>
-        <div className="kpi"><span>Egresos del mes</span><strong>{money(spent)}</strong><small>Mes anterior: {money(previous)}</small></div>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <Stat label="Saldo total" icon={<Wallet className="size-4" />} tone={balance.total < 0 ? "bad" : undefined} value={money(balance.total)} hint={`A fin de ${monthLabel(month)}`} />
+        <Stat label="Libre para gastar" icon={<PiggyBank className="size-4" />} tone={balance.available < 0 ? "bad" : undefined} value={money(balance.available)}
+          hint={<>{money(balance.assigned)} en fondos · <Link className="text-primary hover:underline" href="/ahorros">ver</Link></>} />
+        <Stat label="Ingresos del mes" icon={<TrendingUp className="size-4 text-good" />} value={money(earned)} />
+        <Stat label="Egresos del mes" icon={<TrendingDown className="size-4 text-bad" />} value={money(spent)} hint={`Mes anterior: ${money(previous)}`} />
         {projected != null
-          ? <div className="kpi"><span>Proyección de egresos</span><strong>{money(projected)}</strong><small>estimado al cierre del mes</small></div>
-          : <div className="kpi"><span>Balance del mes</span><strong className={earned - spent < 0 ? "bad" : "good"}>{money(earned - spent)}</strong></div>}
+          ? <Stat className="col-span-2 lg:col-span-1" label="Proyección de egresos" icon={<LineChart className="size-4" />} value={money(projected)} hint="Estimado al cierre del mes" />
+          : <Stat className="col-span-2 lg:col-span-1" label="Balance del mes" icon={<LineChart className="size-4" />} tone={earned - spent < 0 ? "bad" : "good"} value={money(earned - spent)} />}
       </div>
 
-      {!state.transactions.length && <p className="alert">Aún no hay movimientos. <Link href="/importar">Importa tu Excel</Link> para empezar con todo tu historial.</p>}
-
-      {draft && (
-        <div className="card">
-          <h2>Elige qué ver y en qué orden</h2>
-          <table><tbody>{widgets.map((w, i) => (
-            <tr key={w.id}>
-              <td><label className="row"><input type="checkbox" checked={w.visible} onChange={(e) => patch(w.id, { visible: e.target.checked })} />{WIDGETS.find((d) => d.id === w.id)!.title}</label></td>
-              <td><label className="row small"><input type="checkbox" checked={w.wide} onChange={(e) => patch(w.id, { wide: e.target.checked })} />ancho</label></td>
-              <td className="num"><button onClick={() => move(i, -1)} disabled={i === 0} aria-label="Subir">↑</button> <button onClick={() => move(i, 1)} disabled={i === widgets.length - 1} aria-label="Bajar">↓</button></td>
-            </tr>
-          ))}</tbody></table>
-          <button className="primary" style={{ marginTop: 12 }} onClick={async () => { if (await run(() => api("/api/settings", "PUT", { dashboard: draft }), "Dashboard guardado")) setDraft(null); }}>Guardar</button>
-        </div>
+      {!state.transactions.length && (
+        <Alert><AlertDescription>Aún no hay movimientos. <Link className="font-medium text-primary hover:underline" href="/importar">Importa tu Excel</Link> para empezar con todo tu historial.</AlertDescription></Alert>
       )}
 
-      <div className="grid">
+      <div className="grid gap-4 md:grid-cols-2">
         {widgets.filter((w) => w.visible).map((w) => {
           const def = WIDGETS.find((d) => d.id === w.id)!;
-          return <section key={w.id} className={`card ${w.wide ? "wide" : ""}`}><h2>{def.title}</h2>{def.render({ state, month })}</section>;
+          return (
+            <Card key={w.id} className={cn("min-w-0", w.wide && "md:col-span-2")}>
+              <CardHeader><CardTitle className="text-base">{def.title}</CardTitle></CardHeader>
+              <CardContent>{def.render({ state, month })}</CardContent>
+            </Card>
+          );
         })}
       </div>
+
+      <Sheet open={!!draft} onOpenChange={(o) => !o && setDraft(null)}>
+        <SheetContent className="flex w-full flex-col gap-0 sm:max-w-md">
+          <SheetHeader>
+            <SheetTitle>Personalizar dashboard</SheetTitle>
+            <SheetDescription>Elige qué gráficos ver, su orden y si ocupan todo el ancho.</SheetDescription>
+          </SheetHeader>
+          <div className="flex-1 divide-y overflow-y-auto px-4">
+            {draft?.map((w, i) => (
+              <div key={w.id} className="flex items-center gap-3 py-3">
+                <Switch checked={w.visible} onCheckedChange={(v) => patch(w.id, { visible: v })} aria-label={`Mostrar ${WIDGETS.find((d) => d.id === w.id)!.title}`} />
+                <div className="min-w-0 flex-1">
+                  <div className={cn("truncate text-sm", !w.visible && "text-muted-foreground")}>{WIDGETS.find((d) => d.id === w.id)!.title}</div>
+                  <button type="button" className="text-xs text-muted-foreground hover:text-foreground" onClick={() => patch(w.id, { wide: !w.wide })}>{w.wide ? "Ancho completo" : "Media columna"} · cambiar</button>
+                </div>
+                <Button variant="ghost" size="icon" className="size-8" onClick={() => move(i, -1)} disabled={i === 0} aria-label="Subir"><ArrowUp /></Button>
+                <Button variant="ghost" size="icon" className="size-8" onClick={() => move(i, 1)} disabled={i === draft.length - 1} aria-label="Bajar"><ArrowDown /></Button>
+              </div>
+            ))}
+          </div>
+          <SheetFooter className="flex-row justify-end border-t">
+            <Button variant="outline" onClick={() => setDraft(null)}>Cancelar</Button>
+            <Button onClick={async () => { if (await run(() => api("/api/settings", "PUT", { dashboard: draft }), "Dashboard guardado")) setDraft(null); }}>Guardar</Button>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }

@@ -1,5 +1,14 @@
 "use client";
 import { useState } from "react";
+import { AlertTriangle, CheckCircle2, FileSpreadsheet, Loader2 } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { PageHeader } from "@/components/page";
 import readXlsxFile from "read-excel-file/browser";
 import { api, useStore } from "@/components/store";
 import { dayLabel, money } from "@/lib/format";
@@ -38,27 +47,50 @@ export default function Importar() {
     setBusy(false);
   }
 
+  const ok = message.startsWith("✅");
   return (
-    <div className="stack">
-      <h1>Importar tu Excel</h1>
-      <div className="card stack">
-        <p style={{ margin: 0 }}>Sube tu archivo .xlsx tal como lo usas. Se leen las columnas <b>Fecha, Tipo, Categoria, Concepto, Monto</b> (y <b>Nota</b> si existe). Puedes volver a subirlo: las filas repetidas se omiten.</p>
-        <input type="file" accept=".xlsx" aria-label="Archivo Excel" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) read(f); }} />
-        {message && <p role="status">{message}</p>}
-      </div>
+    <div className="mx-auto grid max-w-3xl gap-6">
+      <PageHeader title="Importar tu Excel" description="Trae todo tu historial desde una hoja de cálculo" />
+      <Card>
+        <CardContent className="grid gap-4">
+          <div className="flex items-start gap-3">
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-foreground"><FileSpreadsheet className="size-5" /></div>
+            <p className="text-sm text-muted-foreground">Sube tu archivo .xlsx tal como lo usas. Se leen las columnas <b className="text-foreground">Fecha, Tipo, Categoria, Concepto, Monto</b> (y <b className="text-foreground">Nota</b> si existe). Puedes volver a subirlo: las filas repetidas se omiten.</p>
+          </div>
+          <Input type="file" accept=".xlsx" aria-label="Archivo Excel" className="cursor-pointer" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) read(f); }} />
+          {message && (
+            <Alert role="status" className={ok ? "border-good/40" : undefined}>
+              {ok ? <CheckCircle2 className="text-good" /> : message === "Leyendo…" ? <Loader2 className="animate-spin" /> : <AlertTriangle className="text-warn" />}
+              <AlertDescription className="text-foreground">{message.replace("✅ ", "")}</AlertDescription>
+            </Alert>
+          )}
+        </CardContent>
+      </Card>
       {preview && (
-        <div className="card stack">
-          <h2 style={{ margin: 0 }}>Hoja “{preview.sheet}”: {preview.rows.length} movimientos</h2>
-          {preview.ignored.length > 0 && <p className="muted small" style={{ margin: 0 }}>Se ignoran {preview.ignored.length} filas de arrastre de saldo ({[...new Set(preview.ignored.map((r) => r.concept.replace(/ de .*/, "")))].join(", ")}…): la app acumula sola.</p>}
-          {before > 0 && <label className="row"><input type="checkbox" checked={replace} onChange={(e) => setReplace(e.target.checked)} />Reemplazar los {before} movimientos importados antes (no toca lo que registraste a mano, por voz o con boletas)</label>}
-          {preview.errors.length > 0 && <details><summary className="warn">{preview.errors.length} fila(s) no se importarán</summary><ul>{preview.errors.slice(0, 50).map((e) => <li key={e}>{e}</li>)}</ul></details>}
-          <div className="scroll"><table>
-            <thead><tr><th>Fecha</th><th>Tipo</th><th>Categoría</th><th>Concepto</th><th className="num">Monto</th></tr></thead>
-            <tbody>{preview.rows.slice(-10).map((r, i) => <tr key={i}><td>{dayLabel(r.date)}</td><td>{r.type}</td><td>{r.category}</td><td>{r.concept}</td><td className="num">{money(r.amount)}</td></tr>)}</tbody>
-          </table></div>
-          <p className="muted small">Vista de las últimas 10 filas.</p>
-          <button className="primary" onClick={save} disabled={busy}>{busy ? "Importando…" : `Importar ${preview.rows.length}`}</button>
-        </div>
+        <Card>
+          <CardHeader><CardTitle className="text-base">Hoja “{preview.sheet}”: {preview.rows.length} movimientos</CardTitle></CardHeader>
+          <CardContent className="grid gap-4">
+            {preview.ignored.length > 0 && <p className="text-sm text-muted-foreground">Se ignoran {preview.ignored.length} filas de arrastre de saldo ({[...new Set(preview.ignored.map((r) => r.concept.replace(/ de .*/, "")))].join(", ")}…): la app acumula sola.</p>}
+            {before > 0 && (
+              <Label className="items-start gap-3 font-normal leading-snug">
+                <Checkbox checked={replace} onCheckedChange={(v) => setReplace(v === true)} className="mt-0.5" />
+                Reemplazar los {before} movimientos importados antes (no toca lo que registraste a mano, por voz o con boletas)
+              </Label>
+            )}
+            {preview.errors.length > 0 && (
+              <details className="text-sm"><summary className="cursor-pointer text-warn">{preview.errors.length} fila(s) no se importarán</summary>
+                <ul className="mt-2 list-disc pl-5 text-muted-foreground">{preview.errors.slice(0, 50).map((e) => <li key={e}>{e}</li>)}</ul></details>
+            )}
+            <div className="overflow-hidden rounded-lg border">
+              <Table>
+                <TableHeader><TableRow className="bg-muted/40 hover:bg-muted/40"><TableHead>Fecha</TableHead><TableHead>Tipo</TableHead><TableHead>Categoría</TableHead><TableHead>Concepto</TableHead><TableHead className="text-right">Monto</TableHead></TableRow></TableHeader>
+                <TableBody>{preview.rows.slice(-10).map((r, i) => <TableRow key={i}><TableCell className="tabular">{dayLabel(r.date)}</TableCell><TableCell>{r.type}</TableCell><TableCell>{r.category}</TableCell><TableCell>{r.concept}</TableCell><TableCell className="text-right tabular">{money(r.amount)}</TableCell></TableRow>)}</TableBody>
+              </Table>
+            </div>
+            <p className="text-xs text-muted-foreground">Vista de las últimas 10 filas.</p>
+            <Button onClick={save} disabled={busy} className="w-fit">{busy && <Loader2 className="animate-spin" />}{busy ? "Importando…" : `Importar ${preview.rows.length}`}</Button>
+          </CardContent>
+        </Card>
       )}
     </div>
   );

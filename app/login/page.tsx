@@ -1,5 +1,10 @@
 "use client";
 import { useState } from "react";
+import { Loader2, Lock, Wallet } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Field } from "@/components/field";
 
 export default function Login() {
   const [error, setError] = useState("");
@@ -14,11 +19,26 @@ export default function Login() {
     setBusy(false);
   }
   return (
-    <form className="login card stack" onSubmit={submit}>
-      <h1>Mis Finanzas</h1>
-      <label className="field">Contraseña<input name="password" type="password" autoComplete="current-password" required autoFocus /></label>
-      {error && <p className="bad" role="alert">{error}</p>}
-      <button className="primary" disabled={busy}>Entrar</button>
-    </form>
+    <div className="flex min-h-svh items-center justify-center bg-gradient-to-b from-accent/60 to-background p-4">
+      <Card className="w-full max-w-sm shadow-lg">
+        <CardHeader className="items-center text-center">
+          <div className="mb-2 flex size-12 items-center justify-center rounded-xl bg-primary text-primary-foreground"><Wallet className="size-6" /></div>
+          <CardTitle className="text-xl">Mis Finanzas</CardTitle>
+          <CardDescription>Ingresa tu contraseña para continuar</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form className="grid gap-4" onSubmit={submit}>
+            <Field label="Contraseña">
+              <div className="relative">
+                <Lock className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Input name="password" type="password" className="pl-9" autoComplete="current-password" required autoFocus />
+              </div>
+            </Field>
+            {error && <p className="text-sm text-bad" role="alert">{error}</p>}
+            <Button disabled={busy}>{busy && <Loader2 className="animate-spin" />}Entrar</Button>
+          </form>
+        </CardContent>
+      </Card>
+    </div>
   );
 }

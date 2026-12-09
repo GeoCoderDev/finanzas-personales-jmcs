@@ -1,5 +1,8 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { toast as notify } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import type { AppState } from "@/lib/types";
 
 export async function api<T = unknown>(url: string, method = "GET", data?: unknown): Promise<T> {
@@ -25,38 +28,44 @@ export const useStore = () => useContext(Context)!;
 export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<AppState | null>(null);
   const [error, setError] = useState("");
-  const [note, setNote] = useState<Toast | null>(null);
 
   const refresh = useCallback(async () => { setState(await api<AppState>("/api/state")); setError(""); }, []);
   useEffect(() => { refresh().catch((e) => setError(e.message)); }, [refresh]);
-  useEffect(() => {
-    if (!note) return;
-    const id = setTimeout(() => setNote(null), note.undo ? 12000 : 4000);
-    return () => clearTimeout(id);
-  }, [note]);
 
   const run = useCallback(async (action: () => Promise<unknown>, message?: string) => {
     try {
       await action();
       await refresh();
-      if (message) setNote({ text: message });
+      if (message) notify.success(message);
       return true;
     } catch (e) {
-      setNote({ text: (e as Error).message });
+      notify.error((e as Error).message);
       return false;
     }
   }, [refresh]);
 
-  if (!state) return <main>{error ? <p className="bad">{error} <button onClick={() => refresh().catch((e) => setError(e.message))}>Reintentar</button></p> : <p className="muted">Cargando…</p>}</main>;
-  return (
-    <Context.Provider value={{ state, refresh, run, toast: setNote }}>
-      {children}
-      {note && (
-        <div className="toast" role="status">
-          {note.text}
-          {note.undo && <button className="link" style={{ color: "inherit" }} onClick={() => { const undo = note.undo!; setNote(null); run(undo, "Deshecho"); }}>Deshacer</button>}
-        </div>
-      )}
-    </Context.Provider>
-  );
+  const toast = useCallback(({ text, undo }: Toast) => {
+    if (!undo) return void notify(text);
+    notify.success(text, {
+      duration: 12000,
+      action: { label: "Deshacer", onClick: () => { void run(undo, "Deshecho"); } },
+    });
+  }, [run]);
+
+  if (!state) {
+    if (error) return (
+      <div className="mx-auto flex max-w-sm flex-col items-center gap-3 py-24 text-center">
+        <p className="text-sm text-bad">{error}</p>
+        <Button variant="outline" onClick={() => refresh().catch((e) => setError(e.message))}>Reintentar</Button>
+      </div>
+    );
+    return (
+      <div className="space-y-4" aria-busy="true">
+        <Skeleton className="h-8 w-56" />
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">{Array.from({ length: 5 }, (_, i) => <Skeleton key={i} className="h-24" />)}</div>
+        <div className="grid gap-4 md:grid-cols-2"><Skeleton className="h-72" /><Skeleton className="h-72" /></div>
+      </div>
+    );
+  }
+  return <Context.Provider value={{ state, refresh, run, toast }}>{children}</Context.Provider>;
 }

@@ -1,29 +1,46 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
+import { AlertTriangle, CheckCircle2, ChevronRight, OctagonAlert } from "lucide-react";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
 import * as A from "@/lib/analytics";
 import { conceptKey } from "@/lib/concepts";
 import { money, shortMonth, dayLabel } from "@/lib/format";
 import { KIND_LABEL, type AppState, type Widget } from "@/lib/types";
-import { Columns, Donut, Lines, Ranking } from "./charts";
+import { cn } from "@/lib/utils";
+import { Columns, Donut, Lines, Meter, Ranking } from "./charts";
+import { Empty } from "./page";
+import { Pick } from "./pick";
 
 type Props = { state: AppState; month: string };
 const categoryName = (s: AppState, id: number) => s.categories.find((c) => c.id === id)?.name ?? "?";
 const byCategory = (s: AppState, rows: AppState["transactions"]) => A.groupSum(rows, (t) => t.categoryId).map((g) => ({ name: categoryName(s, g.key), amount: g.amount, rows: g.rows }));
 const byConcept = (rows: AppState["transactions"]) => A.groupSum(rows, (t) => conceptKey(t.concept)).map((g) => ({ name: g.rows[0].concept, amount: g.amount, detail: `${g.count}×` }));
 
+const A_LINK = "font-medium text-primary underline-offset-4 hover:underline";
+
 export function Budgets({ state, month }: Props) {
   const rows = A.budgetStatus(state, month);
-  if (!rows.length) return <p className="muted">Aún no defines presupuestos. <Link href="/presupuestos">Crear</Link></p>;
+  if (!rows.length) return <Empty>Aún no defines presupuestos. <Link className={A_LINK} href="/presupuestos">Crear</Link></Empty>;
   return (
-    <div className="stack" style={{ gap: 10 }}>
+    <div className="grid gap-4">
       {rows.map((b) => {
         const saving = state.categories.find((c) => c.id === b.id)?.isSavings;
         const level = saving ? "good" : b.ratio > 1 ? "bad" : b.ratio >= 0.8 ? "warn" : "good";
         return (
-          <div key={b.id}>
-            <div className="row between small"><span>{b.name} <span className={level}>{!saving && b.ratio > 1 ? "⚠ excedido " : ""}{Math.round(b.ratio * 100)}%</span></span><span className="num">{money(b.spent)} / {money(b.budget)}</span></div>
-            <div className="track"><i style={{ width: `${Math.min(b.ratio, 1) * 100}%`, background: `var(--${level})` }} /></div>
+          <div key={b.id} className="grid gap-1.5">
+            <div className="flex items-center justify-between gap-3 text-sm">
+              <span className="flex min-w-0 items-center gap-2">
+                <span className="truncate">{b.name}</span>
+                <Badge variant="outline" className={cn("px-1.5 py-0 text-[11px]", level === "bad" && "border-bad/40 text-bad", level === "warn" && "border-warn/40 text-warn", level === "good" && "border-good/40 text-good")}>
+                  {!saving && b.ratio > 1 && <AlertTriangle className="size-3" />}{Math.round(b.ratio * 100)}%
+                </Badge>
+              </span>
+              <span className="shrink-0 text-muted-foreground tabular">{money(b.spent)} / {money(b.budget)}</span>
+            </div>
+            <Meter value={b.ratio} tone={level} />
           </div>
         );
       })}
@@ -33,13 +50,21 @@ export function Budgets({ state, month }: Props) {
 
 function CategoryDetail({ state, month }: Props) {
   const groups = byCategory(state, A.inMonth(A.expenses(state), month));
-  if (!groups.length) return <p className="muted">Sin gastos este mes.</p>;
+  if (!groups.length) return <Empty>Sin gastos este mes.</Empty>;
   return (
-    <div>
+    <div className="divide-y">
       {groups.map((g) => (
-        <details key={g.name} style={{ borderBottom: "1px solid var(--grid)", padding: "6px 0" }}>
-          <summary><span style={{ display: "inline-flex", justifyContent: "space-between", width: "calc(100% - 24px)" }}><span>{g.name}</span><b className="num">{money(g.amount)}</b></span></summary>
-          <table><tbody>{byConcept(g.rows).map((c) => <tr key={c.name}><td>{c.name} <span className="muted small">{c.detail}</span></td><td className="num">{money(c.amount)}</td></tr>)}</tbody></table>
+        <details key={g.name} className="group py-1">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-md py-2 text-sm hover:text-foreground [&::-webkit-details-marker]:hidden">
+            <span className="flex items-center gap-1.5"><ChevronRight className="size-4 text-muted-foreground transition-transform group-open:rotate-90" />{g.name}</span>
+            <b className="font-medium tabular">{money(g.amount)}</b>
+          </summary>
+          <Table><TableBody>{byConcept(g.rows).map((c) => (
+            <TableRow key={c.name} className="border-0 hover:bg-transparent">
+              <TableCell className="pl-6">{c.name} <span className="text-xs text-muted-foreground">{c.detail}</span></TableCell>
+              <TableCell className="text-right tabular">{money(c.amount)}</TableCell>
+            </TableRow>
+          ))}</TableBody></Table>
         </details>
       ))}
     </div>
@@ -50,10 +75,10 @@ function ConceptBreakdown({ state, month }: Props) {
   const groups = byCategory(state, A.inMonth(A.expenses(state), month));
   const [picked, setPicked] = useState("Comida");
   const group = groups.find((g) => g.name === picked) ?? groups[0];
-  if (!group) return <p className="muted">Sin gastos este mes.</p>;
+  if (!group) return <Empty>Sin gastos este mes.</Empty>;
   return (
-    <div className="stack">
-      <select value={group.name} onChange={(e) => setPicked(e.target.value)} aria-label="Categoría a detallar">{groups.map((g) => <option key={g.name}>{g.name}</option>)}</select>
+    <div className="grid gap-4">
+      <Pick value={group.name} onChange={setPicked} label="Categoría a detallar" options={groups.map((g) => ({ value: g.name, label: g.name }))} />
       <Ranking data={byConcept(group.rows).slice(0, 12)} />
     </div>
   );
@@ -61,26 +86,35 @@ function ConceptBreakdown({ state, month }: Props) {
 
 function Fixed({ state, month }: Props) {
   const rows = A.fixedStatus(state, month);
-  if (!rows.length) return <p className="muted">Sin pagos fijos. <Link href="/presupuestos">Agregar</Link></p>;
+  if (!rows.length) return <Empty>Sin pagos fijos. <Link className={A_LINK} href="/presupuestos">Agregar</Link></Empty>;
   return (
-    <table><tbody>{rows.map((r) => (
-      <tr key={r.id}><td>{r.concept}<div className="muted small">{dayLabel(r.date)}</div></td>
-        <td className={r.paid ? "good" : r.overdue ? "bad" : "muted"}>{r.paid ? "✓ Pagado" : r.overdue ? "⚠ Vencido" : "Pendiente"}</td>
-        <td className="num">{money(r.amount)}</td></tr>
-    ))}</tbody></table>
+    <Table><TableBody>{rows.map((r) => (
+      <TableRow key={r.id}>
+        <TableCell>{r.concept}<div className="text-xs text-muted-foreground">{dayLabel(r.date)}</div></TableCell>
+        <TableCell>
+          {r.paid ? <Badge variant="outline" className="border-good/40 text-good">Pagado</Badge>
+            : r.overdue ? <Badge variant="outline" className="border-bad/40 text-bad">Vencido</Badge>
+            : <Badge variant="secondary">Pendiente</Badge>}
+        </TableCell>
+        <TableCell className="text-right tabular">{money(r.amount)}</TableCell>
+      </TableRow>
+    ))}</TableBody></Table>
   );
 }
 
 export function Goals({ state }: { state: AppState }) {
-  if (!state.goals.length) return <p className="muted">Sin fondos todavía. <Link href="/ahorros">Crear uno</Link></p>;
+  if (!state.goals.length) return <Empty>Sin fondos todavía. <Link className={A_LINK} href="/ahorros">Crear uno</Link></Empty>;
   return (
-    <div className="stack" style={{ gap: 10 }}>
+    <div className="grid gap-4">
       {state.goals.map((g) => {
         const saved = A.sum(state.contributions.filter((c) => c.goalId === g.id));
         return (
-          <div key={g.id}>
-            <div className="row between small"><span>{g.name} <span className="muted">{g.target ? `${Math.round((saved / g.target) * 100)}%` : KIND_LABEL[g.kind].split(" ")[0]}</span></span><span className="num">{money(saved)}{g.target ? ` / ${money(g.target)}` : ""}</span></div>
-            {g.target ? <div className="track"><i style={{ width: `${Math.min(saved / g.target, 1) * 100}%`, background: "var(--s3)" }} /></div> : null}
+          <div key={g.id} className="grid gap-1.5">
+            <div className="flex items-center justify-between gap-3 text-sm">
+              <span className="flex items-center gap-2">{g.name} <span className="text-muted-foreground">{g.target ? `${Math.round((saved / g.target) * 100)}%` : KIND_LABEL[g.kind].split(" ")[0]}</span></span>
+              <span className="text-muted-foreground tabular">{money(saved)}{g.target ? ` / ${money(g.target)}` : ""}</span>
+            </div>
+            {g.target ? <Meter value={saved / g.target} tone="chart" /> : null}
           </div>
         );
       })}
@@ -88,11 +122,29 @@ export function Goals({ state }: { state: AppState }) {
   );
 }
 
+const INSIGHT = {
+  alerta: { icon: OctagonAlert, cls: "border-bad/40 [&>svg]:text-bad" },
+  aviso: { icon: AlertTriangle, cls: "border-warn/40 [&>svg]:text-warn" },
+  bien: { icon: CheckCircle2, cls: "border-good/40 [&>svg]:text-good" },
+} as const;
+
 export function Insights({ state, month, limit = 100 }: Props & { limit?: number }) {
   const list = A.insights(state, month).slice(0, limit);
-  if (!list.length) return <p className="muted">Todavía no hay patrones que destacar. Aparecen al acumular movimientos.</p>;
-  const icon = { alerta: "⛔", aviso: "⚠️", bien: "✅" };
-  return <div className="stack" style={{ gap: 8 }}>{list.map((i, n) => <div key={n} className={`alert ${i.level}`}><b>{icon[i.level]} {i.title}</b><div className="small muted">{i.detail}</div></div>)}</div>;
+  if (!list.length) return <Empty>Todavía no hay patrones que destacar. Aparecen al acumular movimientos.</Empty>;
+  return (
+    <div className="grid gap-2.5">
+      {list.map((i, n) => {
+        const { icon: Icon, cls } = INSIGHT[i.level];
+        return (
+          <Alert key={n} className={cls}>
+            <Icon />
+            <AlertTitle>{i.title}</AlertTitle>
+            <AlertDescription>{i.detail}</AlertDescription>
+          </Alert>
+        );
+      })}
+    </div>
+  );
 }
 
 export const WIDGETS: { id: string; title: string; wide?: boolean; hidden?: boolean; render: (p: Props) => React.ReactNode }[] = [

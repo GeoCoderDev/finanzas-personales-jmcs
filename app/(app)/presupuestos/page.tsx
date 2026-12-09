@@ -1,5 +1,14 @@
 "use client";
 import { useState } from "react";
+import { Check, Plus, X } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Field } from "@/components/field";
+import { PageHeader } from "@/components/page";
+import { Pick } from "@/components/pick";
 import { api, useStore } from "@/components/store";
 import { Budgets } from "@/components/widgets";
 import * as A from "@/lib/analytics";
@@ -18,53 +27,69 @@ export default function Presupuestos() {
   const suggestions = A.suggestedFixed(state);
 
   return (
-    <div className="stack">
-      <h1>Presupuestos y pagos fijos</h1>
-      <div className="grid">
-        <section className="card">
-          <h2>Límite mensual por categoría</h2>
-          <table>
-            <thead><tr><th>Categoría</th><th className="num">Promedio 3 meses</th><th>Límite S/</th></tr></thead>
-            <tbody>{expenseCats.map((c) => (
-              <tr key={c.id}>
-                <td>{c.name}</td><td className="num muted">{money(average(c.id))}</td>
-                <td><input key={c.budget ?? "vacio"} type="number" min="0" step="0.01" style={{ width: 110 }} aria-label={`Límite de ${c.name}`} placeholder="—"
-                  defaultValue={c.budget ? c.budget / 100 : ""}
-                  onBlur={(e) => {
-                    const cents = toCents(e.target.value || "0");
-                    const budget = cents > 0 ? cents : null;
-                    if (budget !== c.budget) run(() => api("/api/categories", "PUT", { id: c.id, name: c.name, budget, isSavings: c.isSavings, archived: c.archived }), `Límite de ${c.name} guardado`);
-                  }} /></td>
-              </tr>
-            ))}</tbody>
-          </table>
-        </section>
-        <div className="stack">
-          <section className="card"><h2>Cómo vas este mes</h2><Budgets state={state} month={month} /></section>
-          <section className="card stack">
-            <h2 style={{ margin: 0 }}>Pagos fijos</h2>
-            <table><tbody>{fixed.map((r) => (
-              <tr key={r.id}>
-                <td>{r.concept}<div className="muted small">día {r.day} · {money(r.amount)}</div></td>
-                <td>{r.paid ? <span className="good">✓ Pagado</span> :
-                  <button onClick={() => run(() => api("/api/transactions", "POST", { source: "manual", items: [{ date: state.today, type: "egreso", categoryId: r.categoryId, concept: r.concept, amount: r.amount }] }), `${r.concept} registrado`)}>Registrar pago</button>}</td>
-                <td className="num"><button className="link danger" onClick={() => run(() => api("/api/recurring", "DELETE", { id: r.id }))}>Quitar</button></td>
-              </tr>
-            ))}</tbody></table>
-            {suggestions.length > 0 && <div className="small">Parecen pagos fijos: {suggestions.map((s) => <button key={s.concept} onClick={() => run(() => api("/api/recurring", "POST", s), "Pago fijo agregado")}>+ {s.concept}</button>)}</div>}
-            <form className="entry" onSubmit={async (e) => {
-              e.preventDefault();
-              if (await run(() => api("/api/recurring", "POST", { concept: form.concept, categoryId: form.categoryId, amount: toCents(form.amount), day: Number(form.day) }), "Pago fijo agregado"))
-                setForm({ concept: "", categoryId: 0, amount: "", day: "1" });
-            }}>
-              <label className="field">Concepto<input value={form.concept} onChange={(e) => setForm({ ...form, concept: e.target.value })} required /></label>
-              <label className="field">Categoría<select value={form.categoryId} onChange={(e) => setForm({ ...form, categoryId: Number(e.target.value) })} required>
-                <option value={0} disabled>Elegir…</option>{expenseCats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
-              <label className="field">Monto (S/)<input type="number" min="0.01" step="0.01" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} required /></label>
-              <label className="field">Día del mes<input type="number" min="1" max="31" value={form.day} onChange={(e) => setForm({ ...form, day: e.target.value })} required /></label>
-              <button className="full" disabled={!form.categoryId}>Agregar pago fijo</button>
-            </form>
-          </section>
+    <div className="grid gap-6">
+      <PageHeader title="Presupuestos y pagos fijos" description="Define límites por categoría y controla tus pagos recurrentes" />
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <Card>
+          <CardHeader><CardTitle className="text-base">Límite mensual por categoría</CardTitle><CardDescription>Se guarda al salir de cada campo.</CardDescription></CardHeader>
+          <CardContent className="px-0">
+            <Table>
+              <TableHeader><TableRow><TableHead className="pl-6">Categoría</TableHead><TableHead className="text-right">Prom. 3 meses</TableHead><TableHead className="pr-6 text-right">Límite S/</TableHead></TableRow></TableHeader>
+              <TableBody>{expenseCats.map((c) => (
+                <TableRow key={c.id}>
+                  <TableCell className="pl-6">{c.name}</TableCell>
+                  <TableCell className="text-right text-muted-foreground tabular">{money(average(c.id))}</TableCell>
+                  <TableCell className="pr-6 text-right"><Input key={c.budget ?? "vacio"} type="number" min="0" step="0.01" className="ml-auto h-8 w-28 text-right tabular" aria-label={`Límite de ${c.name}`} placeholder="—"
+                    defaultValue={c.budget ? c.budget / 100 : ""}
+                    onBlur={(e) => {
+                      const cents = toCents(e.target.value || "0");
+                      const budget = cents > 0 ? cents : null;
+                      if (budget !== c.budget) run(() => api("/api/categories", "PUT", { id: c.id, name: c.name, budget, isSavings: c.isSavings, archived: c.archived }), `Límite de ${c.name} guardado`);
+                    }} /></TableCell>
+                </TableRow>
+              ))}</TableBody>
+            </Table>
+          </CardContent>
+        </Card>
+
+        <div className="grid gap-4">
+          <Card>
+            <CardHeader><CardTitle className="text-base">Cómo vas este mes</CardTitle></CardHeader>
+            <CardContent><Budgets state={state} month={month} /></CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader><CardTitle className="text-base">Pagos fijos</CardTitle></CardHeader>
+            <CardContent className="grid gap-5">
+              {fixed.length > 0 && (
+                <Table><TableBody>{fixed.map((r) => (
+                  <TableRow key={r.id}>
+                    <TableCell>{r.concept}<div className="text-xs text-muted-foreground">día {r.day} · {money(r.amount)}</div></TableCell>
+                    <TableCell>{r.paid ? <Badge variant="outline" className="border-good/40 text-good"><Check className="size-3" /> Pagado</Badge> :
+                      <Button variant="outline" size="sm" onClick={() => run(() => api("/api/transactions", "POST", { source: "manual", items: [{ date: state.today, type: "egreso", categoryId: r.categoryId, concept: r.concept, amount: r.amount }] }), `${r.concept} registrado`)}>Registrar pago</Button>}</TableCell>
+                    <TableCell className="w-10 text-right"><Button variant="ghost" size="icon" className="size-8 text-muted-foreground hover:text-destructive" aria-label={`Quitar ${r.concept}`} onClick={() => run(() => api("/api/recurring", "DELETE", { id: r.id }))}><X /></Button></TableCell>
+                  </TableRow>
+                ))}</TableBody></Table>
+              )}
+              {suggestions.length > 0 && (
+                <div className="grid gap-2 text-sm text-muted-foreground">
+                  <span>Parecen pagos fijos:</span>
+                  <div className="flex flex-wrap gap-2">{suggestions.map((s) => <Button key={s.concept} variant="secondary" size="sm" onClick={() => run(() => api("/api/recurring", "POST", s), "Pago fijo agregado")}><Plus /> {s.concept}</Button>)}</div>
+                </div>
+              )}
+              <form className="grid gap-4 rounded-xl border bg-muted/30 p-4 sm:grid-cols-2" onSubmit={async (e) => {
+                e.preventDefault();
+                if (await run(() => api("/api/recurring", "POST", { concept: form.concept, categoryId: form.categoryId, amount: toCents(form.amount), day: Number(form.day) }), "Pago fijo agregado"))
+                  setForm({ concept: "", categoryId: 0, amount: "", day: "1" });
+              }}>
+                <Field label="Concepto"><Input value={form.concept} onChange={(e) => setForm({ ...form, concept: e.target.value })} required /></Field>
+                <Field label="Categoría"><Pick<number> label="Categoría" value={form.categoryId} onChange={(categoryId) => setForm({ ...form, categoryId })} placeholder="Elegir…" options={expenseCats.map((c) => ({ value: c.id, label: c.name }))} /></Field>
+                <Field label="Monto (S/)"><Input type="number" min="0.01" step="0.01" className="tabular" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} required /></Field>
+                <Field label="Día del mes"><Input type="number" min="1" max="31" className="tabular" value={form.day} onChange={(e) => setForm({ ...form, day: e.target.value })} required /></Field>
+                <Button className="sm:col-span-2" disabled={!form.categoryId}><Plus /> Agregar pago fijo</Button>
+              </form>
+            </CardContent>
+          </Card>
         </div>
       </div>
     </div>

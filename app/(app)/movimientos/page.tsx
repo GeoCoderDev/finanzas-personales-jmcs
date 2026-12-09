@@ -1,78 +1,112 @@
 "use client";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
+import { Download, Pencil, Search, Trash2 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Confirm } from "@/components/confirm";
 import { EntryFields, toPayload, valid, type Form } from "@/components/entry";
+import { Empty, PageHeader } from "@/components/page";
+import { Pick } from "@/components/pick";
 import { api, useStore } from "@/components/store";
 import { dayLabel, money, monthLabel } from "@/lib/format";
 import { TAGS, type Tx } from "@/lib/types";
+import { cn } from "@/lib/utils";
+
+const ALL = "all";
 
 export default function Movimientos() {
   const { state, run } = useStore();
   const [month, setMonth] = useState(state.today.slice(0, 7));
   const [category, setCategory] = useState(0);
-  const [tag, setTag] = useState("");
+  const [tag, setTag] = useState(ALL);
   const [search, setSearch] = useState("");
   const [limit, setLimit] = useState(100);
   const [editing, setEditing] = useState<{ id: number; form: Form } | null>(null);
-  const dialog = useRef<HTMLDialogElement>(null);
   const names = new Map(state.categories.map((c) => [c.id, c.name]));
   const months = useMemo(() => [...new Set([state.today.slice(0, 7), ...state.transactions.map((t) => t.date.slice(0, 7))])].sort().reverse(), [state]);
 
-  useEffect(() => { if (editing && !dialog.current?.open) dialog.current?.showModal(); if (!editing) dialog.current?.close(); }, [editing]);
-
   const rows = state.transactions.filter((t) =>
-    (!month || t.date.startsWith(month)) && (!category || t.categoryId === category) && (!tag || t.tag === tag) &&
+    (month === ALL || t.date.startsWith(month)) && (!category || t.categoryId === category) && (tag === ALL || t.tag === tag) &&
     (!search || `${t.concept} ${t.note}`.toLowerCase().includes(search.toLowerCase())));
   const total = (type: string) => rows.filter((t) => t.type === type).reduce((s, t) => s + t.amount, 0);
 
   const edit = (t: Tx) => setEditing({ id: t.id, form: { date: t.date, type: t.type, categoryId: t.categoryId, concept: t.concept, amount: (t.amount / 100).toFixed(2), note: t.note, tag: t.tag } });
+  const remove = async () => { if (editing && await run(() => api(`/api/transactions/${editing.id}`, "DELETE"), "Eliminado")) setEditing(null); };
 
   return (
-    <div className="stack">
-      <div className="head"><h1>Movimientos</h1><a className="button" href="/api/export">Exportar CSV</a></div>
-      <div className="row">
-        <select value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Mes">
-          <option value="">Todos los meses</option>{months.map((m) => <option key={m} value={m}>{monthLabel(m)}</option>)}
-        </select>
-        <select value={category} onChange={(e) => setCategory(Number(e.target.value))} aria-label="Categoría">
-          <option value={0}>Todas las categorías</option>{state.categories.map((c) => <option key={c.id} value={c.id}>{c.name} ({c.type})</option>)}
-        </select>
-        <select value={tag} onChange={(e) => setTag(e.target.value)} aria-label="Etiqueta">
-          <option value="">Todas las etiquetas</option>{TAGS.map((t) => <option key={t}>{t}</option>)}
-        </select>
-        <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar concepto o nota" aria-label="Buscar" />
+    <div className="grid gap-5">
+      <PageHeader title="Movimientos" description="Busca, filtra y corrige tus ingresos y egresos">
+        <Button variant="outline" asChild><a href="/api/export"><Download /> Exportar CSV</a></Button>
+      </PageHeader>
+
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+        <Pick<string> label="Mes" value={month} onChange={setMonth} options={[{ value: ALL, label: "Todos los meses" }, ...months.map((m) => ({ value: m, label: monthLabel(m) }))]} />
+        <Pick<number> label="Categoría" value={category} onChange={setCategory} options={[{ value: 0, label: "Todas las categorías" }, ...state.categories.map((c) => ({ value: c.id, label: `${c.name} (${c.type})` }))]} />
+        <Pick<string> label="Etiqueta" value={tag} onChange={setTag} options={[{ value: ALL, label: "Todas las etiquetas" }, ...TAGS.map((t) => ({ value: t, label: t[0].toUpperCase() + t.slice(1) }))]} />
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input className="pl-9" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar concepto o nota" aria-label="Buscar" />
+        </div>
       </div>
-      <p className="muted" style={{ margin: 0 }}>{rows.length} registros · Ingresos {money(total("ingreso"))} · Egresos {money(total("egreso"))}</p>
-      <div className="card scroll">
-        <table>
-          <thead><tr><th>Fecha</th><th>Concepto</th><th>Categoría</th><th>Etiqueta</th><th className="num">Monto</th><th /></tr></thead>
-          <tbody>
+
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <Badge variant="secondary">{rows.length} registros</Badge>
+        <Badge variant="outline" className="border-good/40 text-good tabular">Ingresos {money(total("ingreso"))}</Badge>
+        <Badge variant="outline" className="border-bad/40 text-bad tabular">Egresos {money(total("egreso"))}</Badge>
+      </div>
+
+      <Card className="overflow-hidden py-0">
+        <Table>
+          <TableHeader>
+            <TableRow className="bg-muted/40 hover:bg-muted/40">
+              <TableHead className="pl-4">Fecha</TableHead><TableHead>Concepto</TableHead><TableHead className="hidden md:table-cell">Categoría</TableHead>
+              <TableHead className="hidden sm:table-cell">Etiqueta</TableHead><TableHead className="text-right">Monto</TableHead><TableHead className="w-12" />
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {rows.slice(0, limit).map((t) => (
-              <tr key={t.id}>
-                <td className="small">{dayLabel(t.date)}</td>
-                <td>{t.concept}{t.note && <div className="muted small">{t.note}</div>}</td>
-                <td>{names.get(t.categoryId)}</td>
-                <td>{t.tag !== "planificado" && <span className="chip">{t.tag}</span>}</td>
-                <td className={`num ${t.type === "ingreso" ? "good" : ""}`}>{t.type === "ingreso" ? "+" : ""}{money(t.amount)}</td>
-                <td className="num"><button className="link" onClick={() => edit(t)}>Editar</button></td>
-              </tr>
+              <TableRow key={t.id} className="cursor-pointer" onClick={() => edit(t)}>
+                <TableCell className="pl-4 text-xs text-muted-foreground tabular">{dayLabel(t.date)}</TableCell>
+                <TableCell className="max-w-[220px]">
+                  <div className="truncate font-medium">{t.concept}</div>
+                  <div className="truncate text-xs text-muted-foreground md:hidden">{names.get(t.categoryId)}</div>
+                  {t.note && <div className="truncate text-xs text-muted-foreground">{t.note}</div>}
+                </TableCell>
+                <TableCell className="hidden md:table-cell"><Badge variant="secondary" className="font-normal">{names.get(t.categoryId)}</Badge></TableCell>
+                <TableCell className="hidden sm:table-cell">{t.tag !== "planificado" && <Badge variant="outline" className="font-normal">{t.tag}</Badge>}</TableCell>
+                <TableCell className={cn("text-right font-medium tabular", t.type === "ingreso" && "text-good")}>{t.type === "ingreso" ? "+" : ""}{money(t.amount)}</TableCell>
+                <TableCell><Button variant="ghost" size="icon" className="size-8" aria-label="Editar" onClick={(e) => { e.stopPropagation(); edit(t); }}><Pencil /></Button></TableCell>
+              </TableRow>
             ))}
-          </tbody>
-        </table>
-        {!rows.length && <p className="muted">No hay movimientos con estos filtros.</p>}
-        {rows.length > limit && <button onClick={() => setLimit(limit + 200)}>Ver más</button>}
-      </div>
-      <dialog ref={dialog} onClose={() => setEditing(null)}>
-        {editing && (
-          <form className="stack" onSubmit={async (e) => { e.preventDefault(); if (await run(() => api(`/api/transactions/${editing.id}`, "PUT", toPayload(editing.form)), "Actualizado")) setEditing(null); }}>
-            <h2>Editar movimiento</h2>
-            <div className="entry"><EntryFields value={editing.form} onChange={(form) => setEditing({ ...editing, form })} /></div>
-            <div className="row between">
-              <button type="button" className="danger" onClick={async () => { if (confirm("¿Eliminar este movimiento?") && await run(() => api(`/api/transactions/${editing.id}`, "DELETE"), "Eliminado")) setEditing(null); }}>Eliminar</button>
-              <div className="row"><button type="button" onClick={() => setEditing(null)}>Cancelar</button><button className="primary" disabled={!valid(editing.form)}>Guardar</button></div>
-            </div>
-          </form>
-        )}
-      </dialog>
+          </TableBody>
+        </Table>
+        {!rows.length && <Empty>No hay movimientos con estos filtros.</Empty>}
+        {rows.length > limit && <div className="border-t p-3 text-center"><Button variant="ghost" onClick={() => setLimit(limit + 200)}>Ver más ({rows.length - limit} restantes)</Button></div>}
+      </Card>
+
+      <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
+        <DialogContent className="sm:max-w-xl">
+          {editing && (
+            <form className="grid gap-5" onSubmit={async (e) => { e.preventDefault(); if (await run(() => api(`/api/transactions/${editing.id}`, "PUT", toPayload(editing.form)), "Actualizado")) setEditing(null); }}>
+              <DialogHeader><DialogTitle>Editar movimiento</DialogTitle><DialogDescription>Los cambios se aplican a tus saldos y gráficos.</DialogDescription></DialogHeader>
+              <div className="grid gap-4 sm:grid-cols-2"><EntryFields value={editing.form} onChange={(form) => setEditing({ ...editing, form })} /></div>
+              <DialogFooter className="sm:justify-between">
+                <Confirm title="¿Eliminar este movimiento?" description="Esta acción no se puede deshacer." onConfirm={remove}>
+                  <Button type="button" variant="ghost" className="text-destructive hover:text-destructive"><Trash2 /> Eliminar</Button>
+                </Confirm>
+                <div className="flex gap-2">
+                  <Button type="button" variant="outline" onClick={() => setEditing(null)}>Cancelar</Button>
+                  <Button disabled={!valid(editing.form)}>Guardar</Button>
+                </div>
+              </DialogFooter>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -1,5 +1,17 @@
 "use client";
 import { useState } from "react";
+import { ArrowDownToLine, ArrowUpFromLine, ChevronRight, PartyPopper, Plus, Trash2 } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
+import { Confirm } from "@/components/confirm";
+import { Meter } from "@/components/charts";
+import { Field } from "@/components/field";
+import { PageHeader, Stat } from "@/components/page";
+import { Pick } from "@/components/pick";
 import { api, useStore } from "@/components/store";
 import * as A from "@/lib/analytics";
 import { dayLabel, money, monthLabel, toCents } from "@/lib/format";
@@ -27,26 +39,41 @@ function FundCard({ goal }: { goal: Goal }) {
   };
 
   return (
-    <section className="card stack">
-      <div className="row between"><div><h2 style={{ margin: 0 }}>{goal.name}</h2><span className="chip">{KIND_LABEL[goal.kind]}</span></div>
-        <button className="link danger" onClick={() => { if (confirm(`¿Eliminar "${goal.name}"? Lo asignado vuelve a tu saldo libre.`)) run(() => api("/api/goals", "DELETE", { id: goal.id })); }}>Eliminar</button></div>
-      <div><strong style={{ fontSize: 22 }}>{money(saved)}</strong> {target && <span className="muted">de {money(target)}</span>}</div>
-      {target && <div className="track"><i style={{ width: `${Math.min(saved / target, 1) * 100}%`, background: "var(--s3)" }} /></div>}
-      {target && <p className="small muted" style={{ margin: 0 }}>
-        {!left ? "🎉 ¡Meta cumplida!" : <>
-          Faltan {money(left)}.
-          {monthsLeft && ` Para llegar al ${dayLabel(goal.targetDate!)} aporta ${money(Math.ceil(left / monthsLeft))} al mes.`}
-          {pace > 0 && ` A tu ritmo (${money(Math.round(pace))}/mes) llegas en ${Math.ceil(left / pace)} mes(es).`}
-        </>}
-      </p>}
-      <div className="row">
-        <input type="number" inputMode="decimal" min="0.01" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="Monto S/" aria-label={`Monto para ${goal.name}`} style={{ width: 130 }} />
-        <button className="primary" disabled={!(toCents(amount) > 0) || toCents(amount) > available} onClick={() => move(1)} title={toCents(amount) > available ? "Supera tu saldo libre" : ""}>{put}</button>
-        <button disabled={!(toCents(amount) > 0)} onClick={() => move(-1)}>{take}</button>
-      </div>
-      {history.length > 0 && <details><summary className="small">Historial ({history.length})</summary>
-        <table><tbody>{history.map((c) => <tr key={c.id}><td>{dayLabel(c.date)}</td><td className="num">{money(c.amount)}</td></tr>)}</tbody></table></details>}
-    </section>
+    <Card>
+      <CardHeader className="flex-row items-start justify-between gap-3">
+        <div className="grid gap-1.5">
+          <CardTitle className="text-base">{goal.name}</CardTitle>
+          <Badge variant="secondary" className="w-fit font-normal">{KIND_LABEL[goal.kind]}</Badge>
+        </div>
+        <Confirm title={`¿Eliminar "${goal.name}"?`} description="Lo asignado vuelve a tu saldo libre." onConfirm={() => run(() => api("/api/goals", "DELETE", { id: goal.id }))}>
+          <Button variant="ghost" size="icon" className="size-8 text-muted-foreground hover:text-destructive" aria-label={`Eliminar ${goal.name}`}><Trash2 /></Button>
+        </Confirm>
+      </CardHeader>
+      <CardContent className="grid gap-4">
+        <div className="flex items-baseline gap-2"><span className="text-2xl font-semibold tabular">{money(saved)}</span>{target && <span className="text-sm text-muted-foreground">de {money(target)}</span>}</div>
+        {target && <Meter value={saved / target} tone="chart" />}
+        {target && (
+          <p className="text-sm text-muted-foreground">
+            {!left ? <span className="flex items-center gap-1.5 text-good"><PartyPopper className="size-4" /> ¡Meta cumplida!</span> : <>
+              Faltan {money(left)}.
+              {monthsLeft && ` Para llegar al ${dayLabel(goal.targetDate!)} aporta ${money(Math.ceil(left / monthsLeft))} al mes.`}
+              {pace > 0 && ` A tu ritmo (${money(Math.round(pace))}/mes) llegas en ${Math.ceil(left / pace)} mes(es).`}
+            </>}
+          </p>
+        )}
+        <div className="flex flex-wrap gap-2">
+          <Input type="number" inputMode="decimal" min="0.01" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="Monto S/" aria-label={`Monto para ${goal.name}`} className="w-32 tabular" />
+          <Button disabled={!(toCents(amount) > 0) || toCents(amount) > available} onClick={() => move(1)} title={toCents(amount) > available ? "Supera tu saldo libre" : ""}><ArrowDownToLine /> {put}</Button>
+          <Button variant="outline" disabled={!(toCents(amount) > 0)} onClick={() => move(-1)}><ArrowUpFromLine /> {take}</Button>
+        </div>
+        {history.length > 0 && (
+          <details className="group">
+            <summary className="flex cursor-pointer list-none items-center gap-1 text-sm text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden"><ChevronRight className="size-4 transition-transform group-open:rotate-90" />Historial ({history.length})</summary>
+            <Table><TableBody>{history.map((c) => <TableRow key={c.id}><TableCell>{dayLabel(c.date)}</TableCell><TableCell className={`text-right tabular ${c.amount < 0 ? "text-bad" : ""}`}>{money(c.amount)}</TableCell></TableRow>)}</TableBody></Table>
+          </details>
+        )}
+      </CardContent>
+    </Card>
   );
 }
 
@@ -60,34 +87,41 @@ export default function Ahorros() {
   const rows: [string, number, string][] = [["Ahorrado", b.saved, "fondos de ahorro + categoría de ahorro"], ["Invertido", b.invested, "ETFs y otras inversiones"], ["Prestado", b.lent, "dinero que te deben"], ["Otros fondos", b.other, ""]];
 
   return (
-    <div className="stack">
-      <h1>Ahorros y fondos</h1>
-      <p className="muted" style={{ margin: 0 }}>Todo acumulado desde tu primer registro. Tu saldo total se reparte entre lo libre y tus fondos.</p>
-      <div className="kpis">
-        <div className="kpi"><span>Saldo total</span><strong>{money(b.total)}</strong><small>todo tu dinero</small></div>
-        <div className="kpi"><span>Libre para gastar</span><strong className={b.available < 0 ? "bad" : "good"}>{money(b.available)}</strong></div>
-        {rows.filter(([, v], i) => v !== 0 || i === 0).map(([label, value, hint]) => <div className="kpi" key={label}><span>{label}</span><strong>{money(value)}</strong><small>{hint}</small></div>)}
+    <div className="grid gap-6">
+      <PageHeader title="Ahorros y fondos" description="Todo acumulado desde tu primer registro. Tu saldo total se reparte entre lo libre y tus fondos." />
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Stat label="Saldo total" value={money(b.total)} hint="Todo tu dinero" />
+        <Stat label="Libre para gastar" tone={b.available < 0 ? "bad" : "good"} value={money(b.available)} />
+        {rows.filter(([, v], i) => v !== 0 || i === 0).map(([label, value, hint]) => <Stat key={label} label={label} value={money(value)} hint={hint} />)}
       </div>
-      {b.available < 0 && <p className="alert alerta">Tus fondos suman más que tu saldo total. Revisa el saldo en Ajustes → Cuadrar saldo.</p>}
+      {b.available < 0 && <Alert className="border-bad/40"><AlertDescription className="text-bad">Tus fondos suman más que tu saldo total. Revisa el saldo en Ajustes → Cuadrar saldo.</AlertDescription></Alert>}
 
       {b.savingsCat !== 0 && (
-        <details className="card"><summary><b>Ahorro registrado como gasto</b> — {money(b.savingsCat)} acumulado</summary>
-          <p className="muted small">Son tus movimientos en categorías marcadas “es ahorro”. Cuentan como ahorrado, no como gasto.</p>
-          <table><tbody>{byMonth.map((m) => <tr key={m.key}><td>{monthLabel(m.key)}</td><td className="muted small">{m.count} mov.</td><td className="num">{money(m.amount)}</td></tr>)}</tbody></table>
-        </details>
+        <Card className="py-0">
+          <details className="group p-6">
+            <summary className="flex cursor-pointer list-none items-center gap-2 text-sm [&::-webkit-details-marker]:hidden"><ChevronRight className="size-4 transition-transform group-open:rotate-90" /><b>Ahorro registrado como gasto</b> <span className="text-muted-foreground">— {money(b.savingsCat)} acumulado</span></summary>
+            <p className="mt-3 text-sm text-muted-foreground">Son tus movimientos en categorías marcadas “es ahorro”. Cuentan como ahorrado, no como gasto.</p>
+            <Table><TableBody>{byMonth.map((m) => <TableRow key={m.key}><TableCell>{monthLabel(m.key)}</TableCell><TableCell className="text-xs text-muted-foreground">{m.count} mov.</TableCell><TableCell className="text-right tabular">{money(m.amount)}</TableCell></TableRow>)}</TableBody></Table>
+          </details>
+        </Card>
       )}
 
-      <form className="card row" onSubmit={async (e) => {
-        e.preventDefault();
-        if (await run(() => api("/api/goals", "POST", { name: form.name, kind: form.kind, target: form.target ? toCents(form.target) : null, targetDate: form.targetDate || null }), "Fondo creado")) setForm(blank);
-      }}>
-        <label className="field">Nuevo fondo<input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="ETF S&P 500, préstamo a Juan, laptop…" required /></label>
-        <label className="field">Tipo<select value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value as Kind })}>{KINDS.map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}</select></label>
-        <label className="field">Meta S/ (opcional)<input type="number" min="0.01" step="0.01" value={form.target} onChange={(e) => setForm({ ...form, target: e.target.value })} /></label>
-        <label className="field">Fecha objetivo (opcional)<input type="date" min={state.today} value={form.targetDate} disabled={!form.target} onChange={(e) => setForm({ ...form, targetDate: e.target.value })} /></label>
-        <button className="primary" style={{ alignSelf: "flex-end" }}>Crear</button>
-      </form>
-      <div className="grid">{state.goals.map((g) => <FundCard key={g.id} goal={g} />)}</div>
+      <Card>
+        <CardHeader><CardTitle className="text-base">Nuevo fondo</CardTitle></CardHeader>
+        <CardContent>
+          <form className="grid gap-4 sm:grid-cols-2 lg:grid-cols-[2fr_1.4fr_1fr_1fr_auto] lg:items-end" onSubmit={async (e) => {
+            e.preventDefault();
+            if (await run(() => api("/api/goals", "POST", { name: form.name, kind: form.kind, target: form.target ? toCents(form.target) : null, targetDate: form.targetDate || null }), "Fondo creado")) setForm(blank);
+          }}>
+            <Field label="Nombre"><Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="ETF S&P 500, préstamo a Juan, laptop…" required /></Field>
+            <Field label="Tipo"><Pick<Kind> label="Tipo" value={form.kind} onChange={(kind) => setForm({ ...form, kind })} options={KINDS.map((k) => ({ value: k, label: KIND_LABEL[k] }))} /></Field>
+            <Field label="Meta S/ (opcional)"><Input type="number" min="0.01" step="0.01" className="tabular" value={form.target} onChange={(e) => setForm({ ...form, target: e.target.value })} /></Field>
+            <Field label="Fecha objetivo"><Input type="date" min={state.today} value={form.targetDate} disabled={!form.target} onChange={(e) => setForm({ ...form, targetDate: e.target.value })} /></Field>
+            <Button><Plus /> Crear</Button>
+          </form>
+        </CardContent>
+      </Card>
+      <div className="grid gap-4 md:grid-cols-2">{state.goals.map((g) => <FundCard key={g.id} goal={g} />)}</div>
     </div>
   );
 }

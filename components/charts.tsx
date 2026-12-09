@@ -1,89 +1,111 @@
 "use client";
-import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, Pie, PieChart, XAxis, YAxis } from "recharts";
+import { ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
+import { Progress } from "@/components/ui/progress";
 import { money } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { Empty } from "./page";
 
-const axis = { tick: { fill: "var(--muted)", fontSize: 12 }, tickLine: false, axisLine: false } as const;
 const compact = (v: number) => (Math.abs(v) >= 100000 ? `${(v / 100000).toFixed(1)}k` : String(Math.round(v / 100)));
-const tooltip = (
-  <Tooltip formatter={(v) => money(Number(v))} cursor={{ fill: "var(--grid)", opacity: 0.5 }}
-    contentStyle={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 8 }} itemStyle={{ color: "var(--text)" }} labelStyle={{ color: "var(--muted)" }} />
-);
-export const COLORS = ["var(--s1)", "var(--s2)", "var(--s3)", "var(--s4)", "var(--s5)", "var(--s0)"];
-
-export function Legend({ items }: { items: { label: string; color: string; value?: string }[] }) {
-  return <div className="legend">{items.map((i) => <span key={i.label}><i style={{ background: i.color }} />{i.label}{i.value && <span className="muted"> {i.value}</span>}</span>)}</div>;
-}
+export const COLORS = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)", "var(--chart-6)"];
 
 interface Series { key: string; label: string }
+const configOf = (series: Series[]): ChartConfig => Object.fromEntries(series.map((s, i) => [s.key, { label: s.label, color: COLORS[i] }]));
+
+/** Fila del tooltip: color, nombre y monto. */
+const row = (config: ChartConfig) => (value: unknown, name: unknown, item: { color?: string; payload?: { fill?: string } }) => (
+  <div className="flex w-full items-center justify-between gap-4">
+    <span className="flex items-center gap-1.5 text-muted-foreground">
+      <i className="size-2 rounded-[2px]" style={{ background: item.color ?? item.payload?.fill }} />
+      {config[String(name)]?.label ?? String(name)}
+    </span>
+    <span className="font-medium tabular text-foreground">{money(Number(value))}</span>
+  </div>
+);
 
 export function Columns({ data, x, series }: { data: object[]; x: string; series: Series[] }) {
+  const config = configOf(series);
   return (
-    <>
-      <ResponsiveContainer width="100%" height={220}>
-        <BarChart data={data} barGap={2}>
-          <CartesianGrid vertical={false} stroke="var(--grid)" />
-          <XAxis dataKey={x} {...axis} />
-          <YAxis {...axis} width={40} tickFormatter={compact} />
-          {tooltip}
-          {series.map((s, i) => <Bar key={s.key} dataKey={s.key} name={s.label} fill={COLORS[i]} radius={[4, 4, 0, 0]} maxBarSize={36} isAnimationActive={false} />)}
-        </BarChart>
-      </ResponsiveContainer>
-      {series.length > 1 && <Legend items={series.map((s, i) => ({ label: s.label, color: COLORS[i] }))} />}
-    </>
+    <ChartContainer config={config} className="h-56 w-full">
+      <BarChart data={data} barGap={2} accessibilityLayer>
+        <CartesianGrid vertical={false} />
+        <XAxis dataKey={x} tickLine={false} axisLine={false} tickMargin={8} />
+        <YAxis width={40} tickLine={false} axisLine={false} tickFormatter={compact} />
+        <ChartTooltip cursor={{ fill: "var(--muted)", opacity: 0.5 }} content={<ChartTooltipContent formatter={row(config)} />} />
+        {series.length > 1 && <ChartLegend content={<ChartLegendContent />} />}
+        {series.map((s) => <Bar key={s.key} dataKey={s.key} name={s.key} fill={`var(--color-${s.key})`} radius={[4, 4, 0, 0]} maxBarSize={36} isAnimationActive={false} />)}
+      </BarChart>
+    </ChartContainer>
   );
 }
 
 export function Lines({ data, x, series }: { data: object[]; x: string; series: Series[] }) {
+  const config = configOf(series);
   return (
-    <>
-      <ResponsiveContainer width="100%" height={220}>
-        <LineChart data={data}>
-          <CartesianGrid vertical={false} stroke="var(--grid)" />
-          <XAxis dataKey={x} {...axis} minTickGap={16} />
-          <YAxis {...axis} width={40} tickFormatter={compact} />
-          {tooltip}
-          {series.map((s, i) => <Line key={s.key} dataKey={s.key} name={s.label} stroke={COLORS[i]} strokeWidth={2} dot={data.length < 13} isAnimationActive={false} />)}
-        </LineChart>
-      </ResponsiveContainer>
-      {series.length > 1 && <Legend items={series.map((s, i) => ({ label: s.label, color: COLORS[i] }))} />}
-    </>
+    <ChartContainer config={config} className="h-56 w-full">
+      <LineChart data={data} accessibilityLayer>
+        <CartesianGrid vertical={false} />
+        <XAxis dataKey={x} tickLine={false} axisLine={false} tickMargin={8} minTickGap={16} />
+        <YAxis width={40} tickLine={false} axisLine={false} tickFormatter={compact} />
+        <ChartTooltip content={<ChartTooltipContent formatter={row(config)} />} />
+        {series.length > 1 && <ChartLegend content={<ChartLegendContent />} />}
+        {series.map((s) => <Line key={s.key} dataKey={s.key} name={s.key} type="monotone" stroke={`var(--color-${s.key})`} strokeWidth={2} dot={data.length < 13} isAnimationActive={false} />)}
+      </LineChart>
+    </ChartContainer>
   );
 }
 
 /** Dona con las 5 partes mayores; el resto se agrupa en "Resto". */
 export function Donut({ data }: { data: { name: string; amount: number }[] }) {
   const total = data.reduce((s, d) => s + d.amount, 0);
-  if (!total) return <p className="muted">Sin datos este mes.</p>;
+  if (!total) return <Empty>Sin datos este mes.</Empty>;
   const top = data.slice(0, 5);
   const rest = data.slice(5).reduce((s, d) => s + d.amount, 0);
-  const parts = rest ? [...top, { name: "Resto", amount: rest }] : top;
+  const parts = (rest ? [...top, { name: "Resto", amount: rest }] : top).map((p, i) => ({ ...p, fill: p.name === "Resto" ? COLORS[5] : COLORS[i] }));
+  const config: ChartConfig = Object.fromEntries(parts.map((p) => [p.name, { label: p.name, color: p.fill }]));
   return (
-    <>
-      <ResponsiveContainer width="100%" height={200}>
+    <div className="grid items-center gap-4 sm:grid-cols-[200px_1fr]">
+      <ChartContainer config={config} className="mx-auto aspect-square h-48">
         <PieChart>
-          <Pie data={parts} dataKey="amount" nameKey="name" innerRadius={55} outerRadius={90} stroke="var(--surface)" strokeWidth={2} isAnimationActive={false}>
-            {parts.map((p, i) => <Cell key={p.name} fill={p.name === "Resto" ? COLORS[5] : COLORS[i]} />)}
+          <ChartTooltip content={<ChartTooltipContent hideLabel formatter={row(config)} />} />
+          <Pie data={parts} dataKey="amount" nameKey="name" innerRadius={55} outerRadius={88} strokeWidth={2} stroke="var(--card)" isAnimationActive={false}>
+            {parts.map((p) => <Cell key={p.name} fill={p.fill} />)}
           </Pie>
-          {tooltip}
         </PieChart>
-      </ResponsiveContainer>
-      <Legend items={parts.map((p, i) => ({ label: p.name, color: p.name === "Resto" ? COLORS[5] : COLORS[i], value: `${Math.round((p.amount / total) * 100)}% · ${money(p.amount)}` }))} />
-    </>
+      </ChartContainer>
+      <ul className="grid gap-2 text-sm">
+        {parts.map((p) => (
+          <li key={p.name} className="flex items-center justify-between gap-3">
+            <span className="flex min-w-0 items-center gap-2"><i className="size-2.5 shrink-0 rounded-[3px]" style={{ background: p.fill }} /><span className="truncate">{p.name}</span></span>
+            <span className="shrink-0 text-muted-foreground tabular">{Math.round((p.amount / total) * 100)}% · {money(p.amount)}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
 /** Barras horizontales con etiqueta y monto visibles. */
 export function Ranking({ data, empty = "Sin datos este mes." }: { data: { name: string; amount: number; detail?: string }[]; empty?: string }) {
-  if (!data.length) return <p className="muted">{empty}</p>;
+  if (!data.length) return <Empty>{empty}</Empty>;
   const max = Math.max(...data.map((d) => d.amount), 1);
   return (
-    <div className="stack" style={{ gap: 8 }}>
+    <div className="grid gap-3">
       {data.map((d) => (
-        <div key={d.name}>
-          <div className="row between small"><span>{d.name} {d.detail && <span className="muted">{d.detail}</span>}</span><span className="num">{money(d.amount)}</span></div>
-          <div className="track"><i style={{ width: `${(d.amount / max) * 100}%` }} /></div>
+        <div key={d.name} className="grid gap-1.5">
+          <div className="flex items-center justify-between gap-3 text-sm">
+            <span className="min-w-0 truncate">{d.name} {d.detail && <span className="text-muted-foreground">{d.detail}</span>}</span>
+            <span className="shrink-0 font-medium tabular">{money(d.amount)}</span>
+          </div>
+          <Progress value={(d.amount / max) * 100} className="h-1.5 bg-muted [&>div]:bg-chart-1" />
         </div>
       ))}
     </div>
   );
+}
+
+/** Barra de progreso con color semántico (bien / aviso / mal). */
+export function Meter({ value, tone = "good", className }: { value: number; tone?: "good" | "warn" | "bad" | "chart"; className?: string }) {
+  const color = tone === "good" ? "[&>div]:bg-good" : tone === "warn" ? "[&>div]:bg-warn" : tone === "bad" ? "[&>div]:bg-bad" : "[&>div]:bg-chart-3";
+  return <Progress value={Math.min(Math.max(value, 0), 1) * 100} className={cn("h-2 bg-muted", color, className)} />;
 }

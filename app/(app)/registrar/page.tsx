@@ -3,6 +3,16 @@ import { useEffect, useRef, useState } from "react";
 import { EntryFields, toPayload, valid, type Form } from "@/components/entry";
 import { prepareReceipt, toWav } from "@/components/media";
 import { api, useStore } from "@/components/store";
+import { AlertTriangle, CheckCircle2, Keyboard, Loader2, Mic, Receipt, Send, Square, Undo2, X } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { PageHeader } from "@/components/page";
+import { cn } from "@/lib/utils";
 import { money, toCents } from "@/lib/format";
 import type { Draft } from "@/lib/types";
 
@@ -102,81 +112,107 @@ export default function Registrar() {
   const reviewTotal = review?.items.reduce((s, i) => s + (toCents(i.amount) || 0), 0) ?? 0;
 
   return (
-    <div className="stack" style={{ maxWidth: 720, margin: "0 auto" }}>
-      <h1>Registrar</h1>
-      <div className="row">
-        {([["voz", "🎤 Voz o texto"], ["boleta", "🧾 Boleta"], ["manual", "✍️ Manual"]] as const).map(([id, label]) =>
-          <button key={id} className={tab === id ? "primary" : ""} onClick={() => { setTab(id); setError(""); }} disabled={seconds !== null}>{label}</button>)}
-      </div>
-      {!state.aiEnabled && tab !== "manual" && <p className="alert">Configura GEMINI_API_KEY para usar la IA.</p>}
+    <div className="mx-auto grid max-w-2xl gap-5">
+      <PageHeader title="Registrar" description="Dicta, escribe, sube una boleta o ingresa los datos a mano" />
+      <Tabs value={tab} onValueChange={(v) => { setTab(v as typeof tab); setError(""); }}>
+        <TabsList className="grid w-full grid-cols-3">
+          <TabsTrigger value="voz" disabled={seconds !== null}><Mic /> Voz o texto</TabsTrigger>
+          <TabsTrigger value="boleta" disabled={seconds !== null}><Receipt /> Boleta</TabsTrigger>
+          <TabsTrigger value="manual" disabled={seconds !== null}><Keyboard /> Manual</TabsTrigger>
+        </TabsList>
+      </Tabs>
+      {!state.aiEnabled && tab !== "manual" && <Alert className="border-warn/40"><AlertTriangle className="text-warn" /><AlertDescription>Configura GEMINI_API_KEY para usar la IA.</AlertDescription></Alert>}
 
       {tab === "voz" && (
-        <div className="card stack">
-          <button className={`mic primary ${seconds !== null ? "recording" : ""}`} onClick={toggleRecording} disabled={!!busy} aria-label={seconds !== null ? "Detener grabación" : "Grabar"}>
-            {seconds !== null ? "■" : "🎤"}
-          </button>
-          <p className="muted" style={{ textAlign: "center", margin: 0 }}>
-            {seconds !== null ? `Grabando… ${seconds}s (toca para terminar)` : "Di, por ejemplo: “gasté 20 soles en café y 5 en un emoliente”"}
-          </p>
-          <form className="row" onSubmit={(e) => { e.preventDefault(); if (text.trim()) capture("texto", async () => ({ kind: "texto", text })); }}>
-            <input style={{ flex: 1 }} value={text} onChange={(e) => setText(e.target.value)} placeholder="…o escríbelo aquí" aria-label="Escribir movimientos" />
-            <button disabled={!!busy || !text.trim() || seconds !== null}>Registrar</button>
-          </form>
-        </div>
+        <Card>
+          <CardContent className="grid gap-6">
+            <div className="flex flex-col items-center gap-3 py-2">
+              <Button size="icon" onClick={toggleRecording} disabled={!!busy} aria-label={seconds !== null ? "Detener grabación" : "Grabar"}
+                className={cn("size-24 rounded-full shadow-md", seconds !== null && "animate-pulse bg-bad text-white hover:bg-bad/90")}>
+                {seconds !== null ? <Square className="size-9 fill-current" /> : <Mic className="size-9" />}
+              </Button>
+              <p className="text-center text-sm text-muted-foreground">
+                {seconds !== null ? `Grabando… ${seconds}s (toca para terminar)` : "Di, por ejemplo: “gasté 20 soles en café y 5 en un emoliente”"}
+              </p>
+            </div>
+            <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (text.trim()) capture("texto", async () => ({ kind: "texto", text })); }}>
+              <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="…o escríbelo aquí" aria-label="Escribir movimientos" />
+              <Button disabled={!!busy || !text.trim() || seconds !== null}><Send /> <span className="hidden sm:inline">Registrar</span></Button>
+            </form>
+          </CardContent>
+        </Card>
       )}
 
       {tab === "boleta" && (
-        <div className="card stack">
-          <p style={{ margin: 0 }}>Sube una foto o PDF de tu boleta, factura o captura de Yape/Plin. Podrás corregir todo antes de guardar.</p>
-          <input type="file" accept="image/*,application/pdf" aria-label="Archivo de boleta" disabled={!!busy}
-            onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file) capture("boleta", async () => ({ kind: "boleta", ...(await prepareReceipt(file)) })); }} />
-        </div>
+        <Card>
+          <CardContent className="grid gap-4">
+            <p className="text-sm text-muted-foreground">Sube una foto o PDF de tu boleta, factura o captura de Yape/Plin. Podrás corregir todo antes de guardar.</p>
+            <Input type="file" accept="image/*,application/pdf" aria-label="Archivo de boleta" disabled={!!busy} className="cursor-pointer"
+              onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file) capture("boleta", async () => ({ kind: "boleta", ...(await prepareReceipt(file)) })); }} />
+          </CardContent>
+        </Card>
       )}
 
       {tab === "manual" && (
-        <form className="card stack" onSubmit={saveManual}>
-          <div className="entry"><EntryFields key={formKey} value={form} onChange={setForm} /></div>
-          <button className="primary" disabled={!valid(form)}>Guardar</button>
-        </form>
+        <Card>
+          <CardContent>
+            <form className="grid gap-5" onSubmit={saveManual}>
+              <div className="grid gap-4 sm:grid-cols-2"><EntryFields key={formKey} value={form} onChange={setForm} /></div>
+              <Button disabled={!valid(form)}>Guardar movimiento</Button>
+            </form>
+          </CardContent>
+        </Card>
       )}
 
-      {busy && <p className="muted" role="status">{busy}</p>}
-      {error && <p className="alert alerta" role="alert">{error}</p>}
+      {busy && <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status"><Loader2 className="size-4 animate-spin" />{busy}</p>}
+      {error && <Alert className="border-bad/40" role="alert"><AlertTriangle className="text-bad" /><AlertDescription className="text-bad">{error}</AlertDescription></Alert>}
 
       {saved && (
-        <div className="card stack">
-          <div className="row between">
-            <h2 style={{ margin: 0 }}>✅ Guardado</h2>
-            <button onClick={async () => { if (await run(() => api(`/api/batch/${saved.batchId}`, "DELETE"), "Deshecho")) setSaved(null); }}>Deshacer</button>
-          </div>
-          {saved.transcript && <p className="muted small" style={{ margin: 0 }}>“{saved.transcript}”</p>}
-          <table><tbody>{saved.items.map((i, n) => (
-            <tr key={n}><td>{i.concept} {i.matched && <span className="chip">ya conocido</span>}<div className="muted small">{category(i.categoryId)} · {i.type}{i.note && ` · ${i.note}`}</div></td><td className="num">{money(i.amount)}</td></tr>
-          ))}</tbody></table>
-        </div>
+        <Card>
+          <CardHeader className="flex-row items-center justify-between">
+            <CardTitle className="flex items-center gap-2 text-base"><CheckCircle2 className="size-5 text-good" /> Guardado</CardTitle>
+            <Button variant="outline" size="sm" onClick={async () => { if (await run(() => api(`/api/batch/${saved.batchId}`, "DELETE"), "Deshecho")) setSaved(null); }}><Undo2 /> Deshacer</Button>
+          </CardHeader>
+          <CardContent className="grid gap-2">
+            {saved.transcript && <p className="text-sm italic text-muted-foreground">“{saved.transcript}”</p>}
+            <Table><TableBody>{saved.items.map((i, n) => (
+              <TableRow key={n}>
+                <TableCell>{i.concept} {i.matched && <Badge variant="secondary" className="ml-1 font-normal">ya conocido</Badge>}<div className="text-xs text-muted-foreground">{category(i.categoryId)} · {i.type}{i.note && ` · ${i.note}`}</div></TableCell>
+                <TableCell className="text-right font-medium tabular">{money(i.amount)}</TableCell>
+              </TableRow>
+            ))}</TableBody></Table>
+          </CardContent>
+        </Card>
       )}
 
       {review && (
-        <div className="card stack">
-          <h2 style={{ margin: 0 }}>Revisa antes de guardar</h2>
-          {review.transcript && <p className="muted small" style={{ margin: 0 }}>“{review.transcript}”</p>}
-          {review.receiptTotal != null && (
-            <p className={Math.abs(review.receiptTotal - reviewTotal) > 1 ? "warn" : "good"} style={{ margin: 0 }}>
-              Total de la boleta: {money(review.receiptTotal)} · Suma de la tabla: {money(reviewTotal)}
-            </p>
-          )}
-          {review.items.map((item) => (
-            <div key={item.key} className={`entry ${item.doubt || item.duplicate ? "doubtful" : ""}`}>
-              {(item.doubt || item.duplicate) && <p className="full warn small" style={{ margin: 0 }}>⚠ {[item.doubt, item.duplicate && "Posible duplicado: ya existe uno igual en esa fecha"].filter(Boolean).join(" · ")}</p>}
-              <EntryFields value={item} onChange={(f) => setReview({ ...review, items: review.items.map((i) => (i.key === item.key ? { ...i, ...f } : i)) })} />
-              <button className="link danger full" onClick={() => { const items = review.items.filter((i) => i.key !== item.key); setReview(items.length ? { ...review, items } : null); }}>Quitar este ítem</button>
+        <Card>
+          <CardHeader><CardTitle className="text-base">Revisa antes de guardar</CardTitle></CardHeader>
+          <CardContent className="grid gap-4">
+            {review.transcript && <p className="text-sm italic text-muted-foreground">“{review.transcript}”</p>}
+            {review.receiptTotal != null && (
+              <Alert className={Math.abs(review.receiptTotal - reviewTotal) > 1 ? "border-warn/40" : "border-good/40"}>
+                <AlertDescription className="text-foreground">Total de la boleta: <b className="tabular">{money(review.receiptTotal)}</b> · Suma de la tabla: <b className="tabular">{money(reviewTotal)}</b></AlertDescription>
+              </Alert>
+            )}
+            {review.items.map((item) => (
+              <div key={item.key} className={cn("grid gap-4 rounded-xl border p-4 sm:grid-cols-2", (item.doubt || item.duplicate) && "border-warn/60 bg-warn/5")}>
+                {(item.doubt || item.duplicate) && (
+                  <p className="flex items-start gap-2 text-sm text-warn sm:col-span-2"><AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                    {[item.doubt, item.duplicate && "Posible duplicado: ya existe uno igual en esa fecha"].filter(Boolean).join(" · ")}</p>
+                )}
+                <EntryFields value={item} onChange={(f) => setReview({ ...review, items: review.items.map((i) => (i.key === item.key ? { ...i, ...f } : i)) })} />
+                <div className="sm:col-span-2">
+                  <Button type="button" variant="ghost" size="sm" className="text-destructive hover:text-destructive" onClick={() => { const items = review.items.filter((i) => i.key !== item.key); setReview(items.length ? { ...review, items } : null); }}><X /> Quitar este ítem</Button>
+                </div>
+              </div>
+            ))}
+            <div className="flex gap-2">
+              <Button onClick={saveReview} disabled={!review.items.every(valid)}>Guardar {review.items.length}</Button>
+              <Button variant="outline" onClick={() => setReview(null)}>Descartar</Button>
             </div>
-          ))}
-          <div className="row">
-            <button className="primary" onClick={saveReview} disabled={!review.items.every(valid)}>Guardar {review.items.length}</button>
-            <button onClick={() => setReview(null)}>Descartar</button>
-          </div>
-        </div>
+          </CardContent>
+        </Card>
       )}
     </div>
   );

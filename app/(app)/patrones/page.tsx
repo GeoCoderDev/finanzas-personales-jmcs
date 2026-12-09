@@ -1,5 +1,10 @@
 "use client";
 import { useState } from "react";
+import { Loader2, Send, Sparkles } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { PageHeader } from "@/components/page";
 import { api, useStore } from "@/components/store";
 import { Insights } from "@/components/widgets";
 import { Columns, Ranking } from "@/components/charts";
@@ -24,26 +29,28 @@ export default function Patrones() {
   const small = A.smallExpenses(state, month);
 
   return (
-    <div className="stack">
-      <h1>Patrones e IA</h1>
-      <div className="card stack">
-        <h2 style={{ margin: 0 }}>Pregúntale a tus finanzas</h2>
-        <div className="row">
-          <button className="primary" onClick={() => ask("")} disabled={busy || !state.aiEnabled}>✨ Analizar mi mes</button>
-          {QUESTIONS.map((q) => <button key={q} onClick={() => { setQuestion(q); ask(q); }} disabled={busy || !state.aiEnabled}>{q}</button>)}
-        </div>
-        <form className="row" onSubmit={(e) => { e.preventDefault(); if (question.trim()) ask(question); }}>
-          <input style={{ flex: 1 }} value={question} maxLength={600} onChange={(e) => setQuestion(e.target.value)} placeholder="Escribe tu pregunta" aria-label="Pregunta" />
-          <button disabled={busy || !state.aiEnabled || !question.trim()}>Preguntar</button>
-        </form>
-        {!state.aiEnabled && <p className="muted small">Configura GEMINI_API_KEY para activar el asistente.</p>}
-        {busy && <p className="muted" role="status">Pensando…</p>}
-        {answer && <p style={{ whiteSpace: "pre-wrap", margin: 0 }}>{answer}</p>}
-      </div>
-      <div className="grid">
-        <section className="card wide"><h2>Detectado en {monthLabel(month)}</h2><Insights state={state} month={month} /></section>
-        <section className="card"><h2>Día de la semana (este mes)</h2><Columns x="name" series={[{ key: "amount", label: "Gasto" }]} data={A.byWeekday(A.inMonth(A.expenses(state), month))} /></section>
-        <section className="card"><h2>Gastos hormiga repetidos</h2><Ranking empty="No hay gastos pequeños repetidos este mes." data={small.repeated.map((r) => ({ name: r.concept, amount: r.amount, detail: `${r.count}×` }))} /></section>
+    <div className="grid gap-6">
+      <PageHeader title="Patrones e IA" description="Detecta hábitos de gasto y pregúntale a tus finanzas" />
+      <Card>
+        <CardHeader><CardTitle className="flex items-center gap-2 text-base"><Sparkles className="size-4 text-primary" /> Pregúntale a tus finanzas</CardTitle></CardHeader>
+        <CardContent className="grid gap-4">
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => ask("")} disabled={busy || !state.aiEnabled}><Sparkles /> Analizar mi mes</Button>
+            {QUESTIONS.map((q) => <Button key={q} variant="outline" size="sm" className="h-9" onClick={() => { setQuestion(q); ask(q); }} disabled={busy || !state.aiEnabled}>{q}</Button>)}
+          </div>
+          <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (question.trim()) ask(question); }}>
+            <Input value={question} maxLength={600} onChange={(e) => setQuestion(e.target.value)} placeholder="Escribe tu pregunta" aria-label="Pregunta" />
+            <Button disabled={busy || !state.aiEnabled || !question.trim()}><Send /> <span className="hidden sm:inline">Preguntar</span></Button>
+          </form>
+          {!state.aiEnabled && <p className="text-sm text-muted-foreground">Configura GEMINI_API_KEY para activar el asistente.</p>}
+          {busy && <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status"><Loader2 className="size-4 animate-spin" /> Pensando…</p>}
+          {answer && <div className="whitespace-pre-wrap rounded-xl border bg-muted/40 p-4 text-sm leading-relaxed">{answer}</div>}
+        </CardContent>
+      </Card>
+      <div className="grid gap-4 md:grid-cols-2">
+        <Card className="md:col-span-2"><CardHeader><CardTitle className="text-base">Detectado en {monthLabel(month)}</CardTitle></CardHeader><CardContent><Insights state={state} month={month} /></CardContent></Card>
+        <Card><CardHeader><CardTitle className="text-base">Día de la semana (este mes)</CardTitle></CardHeader><CardContent><Columns x="name" series={[{ key: "amount", label: "Gasto" }]} data={A.byWeekday(A.inMonth(A.expenses(state), month))} /></CardContent></Card>
+        <Card><CardHeader><CardTitle className="text-base">Gastos hormiga repetidos</CardTitle></CardHeader><CardContent><Ranking empty="No hay gastos pequeños repetidos este mes." data={small.repeated.map((r) => ({ name: r.concept, amount: r.amount, detail: `${r.count}×` }))} /></CardContent></Card>
       </div>
     </div>
   );
