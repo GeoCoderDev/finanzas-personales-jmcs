@@ -74,6 +74,31 @@ describe("importación", () => {
     expect(r.rows[1]).toMatchObject({ date: "2026-12-07", type: "ingreso", amount: 160000 });
     expect(r.errors).toEqual(["Fila 4: fecha no válida"]);
   });
+  it("ignora arrastres y detecta retiros de ahorro", () => {
+    const r = parseRows([
+      ["Fecha", "Mes", "Tipo", "Categoria", "Concepto", "Presupuesto", "Monto"],
+      ["1/12/2026", "", "Ingreso", "Sueldo", "Sobrante mes de Noviembre", 1, 17036.81],
+      ["1/08/2026", "", "Ingreso", "Sueldo", "Sobrante Mes de Julio", 1, 5],
+      ["1/06/2026", "", "Ingreso", "Sueldo", "Ingresos Sobrantes 2025", 9000, 9000],
+      ["1/06/2026", "", "Ingreso", "Sueldo", "Sueldo Restante Acumulado 2026", 8260, 8260],
+      ["27/11/2026", "", "Ingreso", "Otros", "Recuperacion Ahorro", 2000, 2000],
+      ["26/06/2026", "", "Ingreso", "Sueldo", "Sueldo BCP", 4800, 4800],
+    ])!;
+    expect(r.ignored).toHaveLength(4);
+    expect(r.rows.map((x) => [x.concept, x.category])).toEqual([["Recuperacion Ahorro", "Retiro de Ahorro"], ["Sueldo BCP", "Sueldo"]]);
+  });
+});
+
+describe("retiro de ahorro", () => {
+  it("pasa dinero del ahorro al libre sin ser ingreso ni cambiar el total", () => {
+    const withdrawal: Category = { id: 6, name: "Retiro de Ahorro", type: "ingreso", budget: null, isSavings: true, archived: false };
+    const base = { today: "2026-12-08", aiEnabled: false, categories: [...cats, withdrawal], goals: [], contributions: [], recurring: [], settings: { initialBalance: 0, smallExpense: 1000, dashboard: [] } };
+    const a: AppState = { ...base, transactions: [t("2026-08-21", "Ahorro", 1600000, 4)] };
+    const b: AppState = { ...base, transactions: [...a.transactions, t("2026-11-27", "Recuperacion Ahorro", 200000, 6, "ingreso")] };
+    expect(balances(a, "2026-12")).toMatchObject({ total: 0, saved: 1600000, available: -1600000 });
+    expect(balances(b, "2026-12")).toMatchObject({ total: 0, saved: 1400000, available: -1400000 });
+    expect(insights(b, "2026-11").length).toBe(0);
+  });
 });
 
 describe("cálculos", () => {

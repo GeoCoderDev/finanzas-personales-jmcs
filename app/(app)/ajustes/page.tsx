@@ -13,7 +13,7 @@ function CategoryRow({ c }: { c: Category }) {
     <tr>
       <td><input key={c.name} defaultValue={c.name} aria-label="Nombre de categoría" onBlur={(e) => { const name = e.target.value.trim(); if (name && name !== c.name) save({ name }); }} /></td>
       <td className="small muted">{c.type}</td>
-      <td>{c.type === "egreso" && <label className="row small"><input type="checkbox" checked={c.isSavings} onChange={(e) => save({ isSavings: e.target.checked })} />es ahorro</label>}</td>
+      <td><label className="row small"><input type="checkbox" checked={c.isSavings} onChange={(e) => save({ isSavings: e.target.checked })} />{c.type === "egreso" ? "es ahorro" : "retiro de ahorro"}</label></td>
       <td><label className="row small"><input type="checkbox" checked={!c.archived} onChange={(e) => save({ archived: !e.target.checked })} />activa</label></td>
     </tr>
   );
@@ -23,7 +23,7 @@ export default function Ajustes() {
   const { state, run } = useStore();
   const [category, setCategory] = useState<{ name: string; type: TxType }>({ name: "", type: "egreso" });
   const [merge, setMerge] = useState<{ type: TxType; from: string; to: string }>({ type: "egreso", from: "", to: "" });
-  const total = A.balances(state, "9999-12").total;
+  const bal = A.balances(state, "9999-12");
   const known = knownConcepts(state.transactions);
   const names = [...new Set(state.transactions.filter((t) => t.type === merge.type).map((t) => t.concept))].sort((a, b) => a.localeCompare(b));
   // Pares de conceptos que podrían ser el mismo
@@ -40,11 +40,11 @@ export default function Ajustes() {
             e.preventDefault();
             const real = toCents(new FormData(e.currentTarget).get("real") as string);
             if (!Number.isFinite(real)) return;
-            await run(() => api("/api/settings", "PUT", { initialBalance: state.settings.initialBalance + real - total }), "Saldo cuadrado");
+            await run(() => api("/api/settings", "PUT", { initialBalance: state.settings.initialBalance + real - bal.available }), "Saldo cuadrado");
           }}>
-            <div>Saldo total según la app: <b>{money(total)}</b> <span className="muted small">(todo tu dinero, incluidos ahorros e inversiones)</span></div>
-            <div className="row"><input name="real" type="number" step="0.01" placeholder="Tu saldo real hoy (S/)" aria-label="Saldo real hoy" required /><button>Cuadrar saldo</button></div>
-            <p className="muted small" style={{ margin: 0 }}>Ajusta el saldo inicial para que el total coincida con tu dinero real.</p>
+            <div className="small">Según la app: <b>libre {money(bal.available)}</b> · ahorrado {money(bal.saved)} · otros fondos {money(bal.invested + bal.lent + bal.other)} · total {money(bal.total)}</div>
+            <div className="row"><input name="real" type="number" step="0.01" placeholder="Tu saldo libre real hoy (S/)" aria-label="Saldo libre real hoy" required /><button>Cuadrar saldo</button></div>
+            <p className="muted small" style={{ margin: 0 }}>Es el saldo que tu Excel llama “Saldo”: lo que tienes para gastar, sin contar ahorros ni inversiones. Ajusta el saldo inicial para que coincida.</p>
           </form>
           <label className="field">Saldo inicial (lo que tenías antes del primer registro)
             <input key={state.settings.initialBalance} type="number" step="0.01" defaultValue={state.settings.initialBalance / 100}

@@ -31,7 +31,7 @@ npm run dev                    # http://localhost:3000
 ## Primeros pasos
 
 1. **Importar**: sube tu .xlsx. Así la IA conoce tus conceptos desde el inicio.
-2. **Ajustes**: usa *Cuadrar saldo* con tu saldo real de hoy. Une conceptos repetidos.
+2. **Ajustes**: usa *Cuadrar saldo* con tu saldo **libre** real de hoy (el "Saldo" de tu Excel). Une conceptos repetidos.
 3. **Presupuestos**: pon límites mensuales y tus pagos fijos.
 4. En el celular, abre la web y usa "Añadir a pantalla de inicio".
 
@@ -39,7 +39,9 @@ npm run dev                    # http://localhost:3000
 
 - **Saldo total** = saldo inicial + ingresos − egresos (todo acumulado; los movimientos en categorías "es ahorro" no cuentan como gasto).
 - **Fondos**: reparte tu saldo en ahorros, inversiones (ETFs), préstamos u otros. **Libre para gastar** = saldo total − lo asignado a fondos.
-- Si el saldo total no coincide con tu dinero real: Ajustes → *Cuadrar saldo*.
+- Si el saldo libre no coincide con tu dinero real: Ajustes → *Cuadrar saldo*.
+- **Retiro de Ahorro** (categoría de ingreso): mueve dinero del ahorro al saldo libre sin contar como ingreso.
+- Al importar tu Excel se ignoran las filas de arrastre ("Sobrante Mes de…", "Sueldo Restante Acumulado", "Ingresos Sobrantes"); la app acumula sola.
 - **Voz y texto** se guardan directo, con "Deshacer". Si hay una duda o un posible duplicado, primero revisas.
 - **Boletas** siempre pasan por una tabla editable.
 - **Conceptos**: la IA recibe los que ya usas y el servidor vuelve a compararlos (plurales, tildes, cantidades, errores de tipeo).

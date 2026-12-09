@@ -9,6 +9,6 @@ export const POST = handler(async (req) => {
 
 export const PUT = handler(async (req) => {
   const c = await body(req, z.object({ id: zId, name: zText, budget: zCents.nullable(), isSavings: z.boolean(), archived: z.boolean() }));
-  await db().query("UPDATE categories SET name=$2, budget_cents=$3, is_savings=$4 AND type='egreso', archived=$5 WHERE id=$1",
+  await db().query("UPDATE categories SET name=$2, budget_cents=$3, is_savings=$4, archived=$5 WHERE id=$1",
     [c.id, c.name, c.budget, c.isSavings, c.archived]);
 });

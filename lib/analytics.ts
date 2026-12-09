@@ -22,14 +22,19 @@ export function expenses(s: AppState) {
   const savings = savingsIds(s.categories);
   return s.transactions.filter((t) => t.type === "egreso" && !savings.has(t.categoryId));
 }
-export const incomes = (s: AppState) => s.transactions.filter((t) => t.type === "ingreso");
+/** Ingresos reales: un ingreso en una categoría de ahorro es un retiro del ahorro, no dinero nuevo. */
+export const incomes = (s: AppState) => {
+  const savings = savingsIds(s.categories);
+  return s.transactions.filter((t) => t.type === "ingreso" && !savings.has(t.categoryId));
+};
 
 /** Todo es acumulado hasta el mes indicado. "total" es todo tu dinero; "available" es lo que no está asignado a ningún fondo. */
 export function balances(s: AppState, upToMonth: string) {
   const upTo = <T extends { date: string }>(rows: T[]) => rows.filter((r) => r.date.slice(0, 7) <= upToMonth);
   const savings = savingsIds(s.categories);
   const total = s.settings.initialBalance + sum(upTo(incomes(s))) - sum(upTo(expenses(s)));
-  const savingsCat = sum(upTo(s.transactions.filter((t) => t.type === "egreso" && savings.has(t.categoryId))));
+  const inSavings = (type: string) => sum(upTo(s.transactions.filter((t) => t.type === type && savings.has(t.categoryId))));
+  const savingsCat = inSavings("egreso") - inSavings("ingreso"); // aportes menos retiros
   const kindOf = new Map(s.goals.map((g) => [g.id, g.kind]));
   const by = { ahorro: 0, inversion: 0, prestamo: 0, otro: 0 };
   for (const c of upTo(s.contributions)) by[kindOf.get(c.goalId) ?? "ahorro"] += c.amount;

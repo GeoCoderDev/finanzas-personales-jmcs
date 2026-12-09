@@ -2,6 +2,10 @@
 import { isDate, toCents } from "./format";
 import type { TxType } from "./types";
 
+/** Filas que tu Excel usaba solo para arrastrar el saldo de un mes a otro. */
+const CARRY = /^(sobrante( mes)? de\b|sueldo restante acumulado|ingresos? sobrantes?)/i;
+const WITHDRAWAL = /recuperaci[oó]n.*ahorro|retiro.*ahorro/i;
+
 export interface ImportRow { date: string; type: TxType; category: string; concept: string; amount: number; note: string }
 
 const clean = (v: unknown) => String(v ?? "").trim().replace(/\s+/g, " ");
@@ -26,17 +30,21 @@ export function parseRows(data: unknown[][]) {
   const note = col("nota") >= 0 ? col("nota") : col("detalle");
   const rows: ImportRow[] = [];
   const errors: string[] = [];
+  const ignored: ImportRow[] = [];
   data.slice(start + 1).forEach((r, i) => {
     if (!clean(r[concept]) && !clean(r[amount])) return;
     const d = parseDate(r[date]);
     const cents = typeof r[amount] === "number" ? toCents(r[amount] as number) : toCents(clean(r[amount]));
     const problem = !d ? "fecha no válida" : !clean(r[concept]) ? "sin concepto" : !(cents > 0) ? "monto no válido" : "";
     if (problem) { errors.push(`Fila ${start + i + 2}: ${problem}`); return; }
-    rows.push({
+    const row: ImportRow = {
       date: d!, type: header(r[type]) === "ingreso" ? "ingreso" : "egreso",
       category: clean(r[category]) || "Otros", concept: clean(r[concept]).slice(0, 120),
       amount: cents, note: note >= 0 ? clean(r[note]).slice(0, 500) : "",
-    });
+    };
+    if (row.type === "ingreso" && CARRY.test(row.concept)) { ignored.push(row); return; }
+    if (row.type === "ingreso" && WITHDRAWAL.test(row.concept)) row.category = "Retiro de Ahorro";
+    rows.push(row);
   });
-  return { rows, errors };
+  return { rows, errors, ignored };
 }

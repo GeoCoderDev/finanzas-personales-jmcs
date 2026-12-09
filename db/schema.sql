@@ -65,3 +65,7 @@ FROM (VALUES
   ('Desarrollo Laboral','egreso'),('Deudas','egreso')
 ) AS v(name, type)
 WHERE NOT EXISTS (SELECT 1 FROM categories);
+
+INSERT INTO categories (name, type, is_savings)
+SELECT 'Retiro de Ahorro', 'ingreso', TRUE
+WHERE NOT EXISTS (SELECT 1 FROM categories WHERE name = 'Retiro de Ahorro' AND type = 'ingreso');
