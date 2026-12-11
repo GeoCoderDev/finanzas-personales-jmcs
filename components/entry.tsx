@@ -1,9 +1,10 @@
 "use client";
-import { useState } from "react";
+import { useMemo } from "react";
 import { knownConcepts, matchConcept } from "@/lib/concepts";
 import { toCents } from "@/lib/format";
 import { TAGS, type Tag, type TxType } from "@/lib/types";
 import { Input } from "@/components/ui/input";
+import { ConceptCombobox } from "./concept-combobox";
 import { Field } from "./field";
 import { Pick } from "./pick";
 import { useStore } from "./store";
@@ -18,10 +19,11 @@ export const valid = (f: Form) => !!f.date && !!f.concept.trim() && toCents(f.am
 /** Campos de un movimiento; sugiere conceptos ya usados. */
 export function EntryFields({ value, onChange }: { value: Form; onChange: (f: Form) => void }) {
   const { state } = useStore();
-  const [known] = useState(() => knownConcepts(state.transactions));
+  const allKnown = useMemo(() => knownConcepts(state.transactions), [state.transactions]);
+  const known = allKnown;
+  const ofType = useMemo(() => allKnown.filter((k) => k.type === value.type), [allKnown, value.type]);
   const set = (patch: Partial<Form>) => onChange({ ...value, ...patch });
   const categories = state.categories.filter((c) => c.type === value.type && (!c.archived || c.id === value.categoryId));
-  const list = `conceptos-${value.type}`;
 
   function blurConcept() {
     const exact = known.find((k) => k.type === value.type && k.concept.toLowerCase() === value.concept.trim().toLowerCase());
@@ -38,8 +40,9 @@ export function EntryFields({ value, onChange }: { value: Form; onChange: (f: Fo
         <Pick label="Tipo" value={value.type} onChange={(type) => set({ type, categoryId: 0 })} options={[{ value: "egreso", label: "Egreso" }, { value: "ingreso", label: "Ingreso" }]} />
       </Field>
       <Field label="Concepto">
-        <Input list={list} value={value.concept} maxLength={120} placeholder="Ej. Almuerzo, Netflix…" onChange={(e) => set({ concept: e.target.value })} onBlur={blurConcept} required />
-        <datalist id={list}>{known.filter((k) => k.type === value.type).map((k) => <option key={k.concept} value={k.concept} />)}</datalist>
+        <ConceptCombobox known={ofType} value={value.concept} placeholder="Ej. Almuerzo, Netflix…" required
+          onChange={(concept) => set({ concept })} onCommit={blurConcept}
+          onPick={(k) => set({ concept: k.concept, categoryId: k.categoryId })} />
       </Field>
       <Field label="Categoría">
         <Pick label="Categoría" value={value.categoryId} onChange={(categoryId) => set({ categoryId })} placeholder="Elegir…" options={categories.map((c) => ({ value: c.id, label: c.name }))} />

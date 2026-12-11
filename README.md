@@ -26,6 +26,7 @@ npm run dev                    # http://localhost:3000
 | `AUTH_SECRET` | sí | Firma de sesión (32+ caracteres: `openssl rand -base64 32`) |
 | `GEMINI_API_KEY` | para la IA | Voz, texto, boletas y asistente |
 | `GEMINI_MODEL` | no | Por defecto `gemini-3.5-flash-lite` |
+| `GEMINI_FALLBACK_MODELS` | no | Modelos de respaldo separados por coma si Google está saturado. Por defecto `gemini-2.5-flash,gemini-2.5-flash-lite` |
 | `APP_TIMEZONE` | no | Por defecto `America/Lima` |
 
 ## Primeros pasos

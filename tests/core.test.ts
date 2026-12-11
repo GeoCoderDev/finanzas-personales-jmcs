@@ -57,6 +57,30 @@ describe("borradores de la IA", () => {
     expect(d.concept).toBe("Pan");
     expect(d.doubt).toContain('escribe "Pan integral"');
   });
+  it("no une un concepto general con uno más específico (mínima repetición)", () => {
+    const [d] = toDrafts([{ ...item, concept: "Almuerzo" }], ctx);
+    expect(d.concept).toBe("Almuerzo");
+    expect(d.matched).toBe(false);
+    expect(d.doubt).toContain("Parecido a");
+  });
+  it("una bolsa no se confunde con lo que lleva dentro", () => {
+    const withPaper = knownConcepts([...history, t("2026-11-13", "Papel", 500, 5), t("2026-11-14", "Bolsas de papel", 300, 5)]);
+    const c = { ...ctx, known: withPaper, transactions: history };
+    expect(matchConcept("bolsas de basura", "egreso", 5, withPaper)).toBeNull();
+    const [d] = toDrafts([{ ...item, concept: "Bolsas", original: "bolsas de basura", category: "Gastos" }], c);
+    expect(d.concept).toBe("Bolsas");
+    expect(d.note).toBe("bolsas de basura");
+  });
+  it("avisa cuando la IA reutiliza un concepto sin parecido de nombre", () => {
+    const withPaper = knownConcepts([...history, t("2026-11-13", "Papel", 500, 5)]);
+    const [d] = toDrafts([{ ...item, concept: "Papel", original: "bolsas de basura", category: "Gastos" }], { ...ctx, known: withPaper });
+    expect(d.concept).toBe("Papel");
+    expect(d.doubt).toContain('Dijiste "bolsas de basura"');
+  });
+  it("pide generalizar un concepto nuevo demasiado específico", () => {
+    const [d] = toDrafts([{ ...item, concept: "Bolsas grandes negras resistentes", original: "bolsas", category: "Gastos" }], ctx);
+    expect(d.doubt).toContain("más general");
+  });
   it("detecta duplicados", () => expect(toDrafts([{ ...item, concept: "Pan", amount: 3.3, date: "2026-11-07" }], ctx)[0].duplicate).toBe(true));
 });
 

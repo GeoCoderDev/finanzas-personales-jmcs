@@ -5,7 +5,7 @@ import type { TxType } from "./types";
 export interface KnownConcept { concept: string; type: TxType; categoryId: number; count: number; lastAmount: number }
 
 const STOP = new Set(["de","del","la","el","los","las","un","una","uno","en","para","por","y","al","a","mi","mis","su"]);
-const MEASURES = new Set(["vaso","frasco","botella","paquete","bolsa","kilo","kg","unidad","und","caja","lata","taza","porcion","litro","gramo","gr","ml"]);
+const MEASURES = new Set(["vaso","frasco","botella","paquete","kilo","kg","unidad","und","caja","lata","taza","porcion","litro","gramo","gr","ml"]);
 
 const singular = (w: string) => {
   if (w.length <= 3 || !w.endsWith("s")) return w;

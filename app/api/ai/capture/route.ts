@@ -30,13 +30,14 @@ const jsonSchema = {
           type: { type: "string", enum: ["ingreso", "egreso"] },
           category: { type: "string" },
           concept: { type: "string" },
+          original: { type: "string", description: "Lo que dijo el usuario o la línea de la boleta, tal cual, antes de generalizar" },
           amount: { type: "number", description: "En soles. 0 si no se conoce" },
           note: { type: "string" },
           tag: { type: "string", enum: [...TAGS] },
           confidence: { type: "number", description: "0 a 1" },
           doubt: { type: "string" },
         },
-        required: ["date", "type", "category", "concept", "amount", "note", "tag", "confidence"],
+        required: ["date", "type", "category", "concept", "original", "amount", "note", "tag", "confidence"],
       },
     },
   },
@@ -61,8 +62,12 @@ CONCEPTOS YA REGISTRADOS (concepto | tipo | categoría | veces):
 ${known.slice(0, 600).map((k) => `${k.concept} | ${k.type} | ${nameOf.get(k.categoryId)} | ${k.count}`).join("\n") || "(ninguno todavía)"}
 
 REGLAS
-1. PRIORIDAD: reutiliza un concepto ya registrado, copiado exactamente, siempre que se refiera a lo mismo ("2 vasos de emoliente" -> "Emoliente"). Crea uno nuevo solo si de verdad es otra cosa; que sea corto, sin cantidades ni medidas ("Café", no "1 frasco de café").
-2. No juntes cosas distintas solo porque comparten categoría (un micro no es un mototaxi).
+1. CONCEPTO = el nombre MÁS GENERAL que diga qué es la compra. El usuario quiere pocos conceptos y muy reutilizables (principio de mínima repetición).
+   a) Si un concepto ya registrado es el mismo tipo de producto o servicio (o uno más general que lo contiene), úsalo copiado exactamente ("2 vasos de emoliente" -> "Emoliente", "pan francés" -> "Pan").
+   b) Reutiliza SOLO por significado. Nunca porque compartan una palabra, el material o el uso: "bolsas de basura" NO es "Papel" ni "Bolsa de papel"; "cable HDMI" no es "Cargador".
+   c) Si ningún concepto registrado es el mismo tipo de cosa, crea uno NUEVO y MUY GENERAL: una sola palabra (máximo dos), el nombre de la familia del producto, sin material, uso, marca, tamaño, lugar, cantidad ni medida. Debe servir para compras parecidas futuras. Ejemplos: "bolsas de basura", "bolsas de mercado" y "bolsas de papel" -> "Bolsas"; "cable HDMI" y "cable USB" -> "Cable"; "foco led de 9w" -> "Foco"; "shampoo anticaspa" -> "Shampoo". Nunca "Bolsas de basura" ni "Cable HDMI".
+   d) En "original" copia lo que dijo el usuario o la línea de la boleta, tal cual, antes de generalizar.
+2. No juntes cosas de distinta naturaleza solo porque comparten categoría (un micro no es un mototaxi).
 3. Cada compra con su propio monto es un movimiento aparte. El monto es el TOTAL pagado, no el precio unitario.
 4. Pon en "note" las cantidades o detalles ("2 vasos"). Si no hay nada que añadir, cadena vacía.
 5. Fecha: hoy, salvo que se indique otra ("ayer", "el lunes").
