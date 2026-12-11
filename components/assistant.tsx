@@ -1,0 +1,227 @@
+"use client";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { toast } from "sonner";
+import { Check, Copy, Gauge, Loader2, MessageCircle, NotebookPen, Search, Send, Sparkles, Tags, X, type LucideIcon } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import * as A from "@/lib/analytics";
+import { conceptKey, tokens } from "@/lib/concepts";
+import { addMonths, money } from "@/lib/format";
+import { sendPrefill } from "@/lib/prefill";
+import type { AppState } from "@/lib/types";
+import { cn } from "@/lib/utils";
+import { api, useStore } from "./store";
+
+interface Suggestion { concept: string; categoryId: number; category: string; isNew: boolean; count: number; lastAmount: number; reason: string; source: "ia" | "local" }
+interface Msg { id: number; role: "user" | "bot"; text?: string; suggestions?: Suggestion[]; pending?: boolean }
+type Mode = "concepto" | "llevo" | "libre";
+
+const MODES: Record<Mode, { label: string; icon: LucideIcon; placeholder: string; intro: string; needsAi?: boolean }> = {
+  concepto: { label: "¿Qué concepto uso?", icon: Tags, placeholder: "Ej. pan francés, salchichas…", intro: "Dime qué compraste y te digo con cuál de tus conceptos registrarlo. Puedes seguir escribiendo uno tras otro." },
+  llevo: { label: "¿Cuánto llevo en…?", icon: Search, placeholder: "Un concepto o categoría. Ej. Pan, Comida", intro: "Escribe un concepto o categoría y te digo cuánto llevas este mes." },
+  libre: { label: "Pregunta libre", icon: Sparkles, placeholder: "Pregunta lo que quieras sobre tus finanzas", intro: "Pregúntame sobre tus gastos, ahorros o presupuestos.", needsAi: true },
+};
+
+/** Respuestas que se calculan aquí mismo: instantáneas y sin gastar IA. */
+function howMuch(state: AppState, text: string) {
+  const month = state.today.slice(0, 7), prev = addMonths(month, -1);
+  const key = conceptKey(text), want = tokens(text);
+  const cat = state.categories.find((c) => c.type === "egreso" && conceptKey(c.name) === key)
+    ?? state.categories.find((c) => c.type === "egreso" && key && conceptKey(c.name).includes(key));
+  const all = A.expenses(state).filter((t) => (cat ? t.categoryId === cat.id : want.length > 0 && want.every((w) => tokens(t.concept).includes(w))));
+  const label = cat ? `la categoría ${cat.name}` : `«${text.trim()}»`;
+  if (!all.length) return `No encontré gastos de ${label}. Prueba con otro nombre o usa "¿Qué concepto uso?".`;
+  const now = A.inMonth(all, month), before = A.inMonth(all, prev);
+  const total = A.sum(now);
+  const name = cat ? cat.name : text.trim().replace(/^./, (c) => c.toUpperCase());
+  const lines = [`${name}: ${money(total)} este mes (${now.length} ${now.length === 1 ? "compra" : "compras"}).`];
+  if (before.length) lines.push(`Mes anterior: ${money(A.sum(before))} (${before.length}).`);
+  if (now.length > 1) lines.push(`Promedio por compra: ${money(Math.round(total / now.length))}.`);
+  const last = [...all].sort((a, b) => b.date.localeCompare(a.date))[0];
+  lines.push(`Última compra: ${last.concept} ${money(last.amount)} (${last.date.slice(8, 10)}/${last.date.slice(5, 7)}).`);
+  return lines.join("\n");
+}
+
+function summary(state: AppState) {
+  const month = state.today.slice(0, 7);
+  const b = A.balances(state, month), spent = A.sum(A.inMonth(A.expenses(state), month)), earned = A.sum(A.inMonth(A.incomes(state), month));
+  const projected = A.projection(state, month);
+  return [`Libre para gastar: ${money(b.available)}`, `Ingresos del mes: ${money(earned)}`, `Egresos del mes: ${money(spent)}`, projected != null && `Proyección de egresos: ${money(projected)}`, `Saldo total: ${money(b.total)}`].filter(Boolean).join("\n");
+}
+
+function budgets(state: AppState) {
+  const rows = A.budgetStatus(state, state.today.slice(0, 7)).sort((a, b) => b.ratio - a.ratio);
+  if (!rows.length) return "Aún no tienes presupuestos definidos. Créalos en Presupuestos.";
+  return rows.map((r) => `${r.ratio > 1 ? "🔴" : r.ratio >= 0.8 ? "🟡" : "🟢"} ${r.name}: ${money(r.spent)} / ${money(r.budget)} (${Math.round(r.ratio * 100)}%)`).join("\n");
+}
+
+function SuggestionCard({ s, best, onUse }: { s: Suggestion; best: boolean; onUse: () => void }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="grid gap-2 rounded-xl border bg-card p-3 text-card-foreground">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-1.5 font-medium">{s.concept}{s.isNew && <Badge variant="outline" className="border-warn/40 text-warn">Nuevo</Badge>}</div>
+          <div className="text-xs text-muted-foreground">{s.category || "Sin categoría"}{!s.isNew && ` · ${s.count} ${s.count === 1 ? "vez" : "veces"} · último ${money(s.lastAmount)}`}</div>
+        </div>
+        {best && !s.isNew && <Badge className="shrink-0">Mejor opción</Badge>}
+      </div>
+      {s.reason && <p className="text-xs text-muted-foreground">{s.reason}</p>}
+      <div className="flex gap-2">
+        <Button size="sm" className="h-8 flex-1" onClick={onUse}><NotebookPen /> Registrar con este</Button>
+        <Button size="sm" variant="outline" className="h-8" aria-label={`Copiar ${s.concept}`}
+          onClick={async () => { await navigator.clipboard?.writeText(s.concept).catch(() => null); setCopied(true); setTimeout(() => setCopied(false), 1500); }}>
+          {copied ? <Check /> : <Copy />}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+export function Assistant() {
+  const { state } = useStore();
+  const router = useRouter();
+  const path = usePathname();
+  const [open, setOpen] = useState(false);
+  const [mode, setMode] = useState<Mode>("concepto");
+  const [input, setInput] = useState("");
+  const [msgs, setMsgs] = useState<Msg[]>([]);
+  const [busy, setBusy] = useState(false);
+  const id = useRef(0);
+  const end = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLInputElement>(null);
+
+  const add = useCallback((m: Omit<Msg, "id">) => { const n = ++id.current; setMsgs((list) => [...list, { ...m, id: n }]); return n; }, []);
+  const patch = useCallback((n: number, m: Partial<Msg>) => setMsgs((list) => list.map((x) => (x.id === n ? { ...x, ...m } : x))), []);
+
+  // Ctrl/Cmd + J abre y cierra el chat desde cualquier pantalla; Esc lo cierra.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "j") { e.preventDefault(); setOpen((o) => !o); }
+      else if (e.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  useEffect(() => { if (open) setTimeout(() => field.current?.focus(), 50); }, [open, mode]);
+  useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [msgs, open]);
+
+  const pick = (m: Mode) => {
+    setMode(m);
+    if (MODES[m].needsAi && !state.aiEnabled) add({ role: "bot", text: "Para esto necesito GEMINI_API_KEY configurada." });
+    else add({ role: "bot", text: MODES[m].intro });
+  };
+
+  const instant = (title: string, text: string) => { add({ role: "user", text: title }); add({ role: "bot", text }); };
+
+  async function submit(raw = input) {
+    const text = raw.trim();
+    if (!text || busy) return;
+    setInput("");
+    add({ role: "user", text });
+    if (mode === "llevo") return void add({ role: "bot", text: howMuch(state, text) });
+
+    setBusy(true);
+    const pending = add({ role: "bot", pending: true });
+    try {
+      if (mode === "concepto") {
+        const r = await api<{ suggestions: Suggestion[]; note?: string }>("/api/ai/concept", "POST", { text });
+        patch(pending, r.suggestions.length
+          ? { pending: false, suggestions: r.suggestions, text: r.note ?? (r.suggestions[0].isNew ? `No tienes algo parecido a «${text}». Te propongo crear uno:` : undefined) }
+          : { pending: false, text: `No encontré un concepto parecido a «${text}». Regístralo con el nombre que prefieras.` });
+      } else {
+        const history = msgs.filter((m) => m.text && !m.pending).slice(-6).map((m) => ({ role: m.role, text: m.text! }));
+        const r = await api<{ answer: string }>("/api/ai/assistant", "POST", { question: text, history });
+        patch(pending, { pending: false, text: r.answer });
+      }
+    } catch (e) {
+      patch(pending, { pending: false, text: (e as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function use(s: Suggestion) {
+    sendPrefill({ concept: s.concept, categoryId: s.categoryId, type: "egreso" });
+    if (path !== "/registrar") router.push("/registrar");
+    toast.success(`Listo para registrar «${s.concept}»`);
+    setOpen(false);
+  }
+
+  const Active = MODES[mode];
+  return (
+    <>
+      {open && (
+        <section role="dialog" aria-label="Asistente rápido"
+          className="fixed bottom-20 right-4 z-50 flex h-[min(600px,calc(100svh-6.5rem))] w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border bg-popover text-popover-foreground shadow-2xl animate-in fade-in slide-in-from-bottom-3 sm:w-[400px]">
+          <header className="flex items-center justify-between gap-2 border-b px-4 py-3">
+            <div className="flex items-center gap-2">
+              <div className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground"><Sparkles className="size-4" /></div>
+              <div className="leading-tight"><div className="text-sm font-semibold">Asistente rápido</div><div className="text-xs text-muted-foreground">Ctrl + J para abrir o cerrar</div></div>
+            </div>
+            <div className="flex items-center gap-1">
+              {msgs.length > 0 && <Button variant="ghost" size="sm" className="h-8 text-xs text-muted-foreground" onClick={() => setMsgs([])}>Limpiar</Button>}
+              <Button variant="ghost" size="icon" className="size-8" onClick={() => setOpen(false)} aria-label="Cerrar asistente"><X /></Button>
+            </div>
+          </header>
+
+          <div className="flex-1 space-y-3 overflow-y-auto px-4 py-4">
+            {!msgs.length && (
+              <div className="grid gap-3">
+                <p className="text-sm text-muted-foreground">Atajos para resolver dudas mientras registras:</p>
+                <button type="button" onClick={() => pick("concepto")} className="flex items-start gap-3 rounded-xl border p-3 text-left transition-colors hover:bg-accent">
+                  <Tags className="mt-0.5 size-4 shrink-0 text-primary" /><span className="text-sm"><b className="font-medium">¿Qué concepto uso?</b><br /><span className="text-muted-foreground">“pan francés” → Pan, “salchichas” → Hot dog. Usa los conceptos que ya tienes.</span></span>
+                </button>
+                <button type="button" onClick={() => pick("llevo")} className="flex items-start gap-3 rounded-xl border p-3 text-left transition-colors hover:bg-accent">
+                  <Search className="mt-0.5 size-4 shrink-0 text-primary" /><span className="text-sm"><b className="font-medium">¿Cuánto llevo en…?</b><br /><span className="text-muted-foreground">Total del mes de un concepto o categoría, al instante.</span></span>
+                </button>
+                <div className="grid grid-cols-2 gap-3">
+                  <button type="button" onClick={() => instant("Resumen del mes", summary(state))} className="flex items-center gap-2 rounded-xl border p-3 text-left text-sm font-medium transition-colors hover:bg-accent"><Gauge className="size-4 text-primary" /> Resumen del mes</button>
+                  <button type="button" onClick={() => instant("Presupuestos", budgets(state))} className="flex items-center gap-2 rounded-xl border p-3 text-left text-sm font-medium transition-colors hover:bg-accent"><Gauge className="size-4 text-primary" /> Presupuestos</button>
+                </div>
+                <button type="button" onClick={() => pick("libre")} className="flex items-start gap-3 rounded-xl border p-3 text-left transition-colors hover:bg-accent">
+                  <Sparkles className="mt-0.5 size-4 shrink-0 text-primary" /><span className="text-sm"><b className="font-medium">Pregunta libre</b><br /><span className="text-muted-foreground">Cualquier duda sobre tus finanzas.</span></span>
+                </button>
+              </div>
+            )}
+
+            {msgs.map((m) => (
+              <div key={m.id} className={cn("flex", m.role === "user" && "justify-end")}>
+                <div className={cn("grid max-w-[92%] gap-2 text-sm", m.role === "user" ? "rounded-2xl rounded-br-sm bg-primary px-3 py-2 text-primary-foreground" : "w-full")}>
+                  {m.pending && <div className="flex w-fit items-center gap-2 rounded-2xl rounded-bl-sm bg-muted px-3 py-2 text-muted-foreground" role="status"><Loader2 className="size-3.5 animate-spin" /> Pensando…</div>}
+                  {m.text && <p className={cn("whitespace-pre-wrap", m.role === "bot" && "w-fit max-w-full rounded-2xl rounded-bl-sm bg-muted px-3 py-2")}>{m.text}</p>}
+                  {m.suggestions?.map((s, i) => <SuggestionCard key={s.concept} s={s} best={i === 0} onUse={() => use(s)} />)}
+                </div>
+              </div>
+            ))}
+            <div ref={end} />
+          </div>
+
+          <footer className="grid gap-2 border-t p-3">
+            <div className="flex gap-1.5 overflow-x-auto pb-0.5">
+              {(Object.keys(MODES) as Mode[]).map((m) => {
+                const Icon = MODES[m].icon;
+                return (
+                  <Button key={m} type="button" size="sm" variant={mode === m ? "secondary" : "outline"} className={cn("h-7 shrink-0 gap-1 rounded-full px-2.5 text-xs", mode === m && "ring-1 ring-primary/40")} onClick={() => pick(m)}>
+                    <Icon className="size-3" /> {MODES[m].label}
+                  </Button>
+                );
+              })}
+            </div>
+            <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+              <Input ref={field} value={input} maxLength={600} onChange={(e) => setInput(e.target.value)} placeholder={Active.placeholder} aria-label="Mensaje al asistente" disabled={busy} />
+              <Button size="icon" disabled={busy || !input.trim()} aria-label="Enviar"><Send /></Button>
+            </form>
+          </footer>
+        </section>
+      )}
+
+      <Button size="icon" onClick={() => setOpen((o) => !o)} aria-label={open ? "Cerrar asistente" : "Abrir asistente"} aria-expanded={open}
+        className="fixed bottom-4 right-4 z-50 size-14 rounded-full shadow-lg transition-transform hover:scale-105 [&_svg]:size-6">
+        {open ? <X /> : <MessageCircle />}
+      </Button>
+    </>
+  );
+}

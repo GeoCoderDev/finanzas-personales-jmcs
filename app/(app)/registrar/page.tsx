@@ -14,6 +14,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PageHeader } from "@/components/page";
 import { cn } from "@/lib/utils";
 import { money, toCents } from "@/lib/format";
+import { PREFILL_EVENT, takePrefill } from "@/lib/prefill";
 import type { Draft } from "@/lib/types";
 
 type Review = { source: "voz" | "texto" | "boleta"; transcript: string; receiptTotal: number | null; items: (Form & { key: number; doubt: string; matched: boolean; duplicate: boolean })[] };
@@ -108,6 +109,21 @@ export default function Registrar() {
       setFormKey((k) => k + 1);
     }
   }
+
+  // Llega desde el chat flotante con un concepto ya elegido.
+  useEffect(() => {
+    const apply = () => {
+      const p = takePrefill();
+      if (!p) return;
+      setTab("manual"); setError("");
+      setForm({ ...blank(), type: p.type, concept: p.concept, categoryId: p.categoryId });
+      setFormKey((k) => k + 1);
+    };
+    apply();
+    window.addEventListener(PREFILL_EVENT, apply);
+    return () => window.removeEventListener(PREFILL_EVENT, apply);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const reviewTotal = review?.items.reduce((s, i) => s + (toCents(i.amount) || 0), 0) ?? 0;
 

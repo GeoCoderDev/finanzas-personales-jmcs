@@ -1,3 +1,4 @@
+import { Assistant } from "@/components/assistant";
 import { Nav } from "@/components/nav";
 import { PageTitle } from "@/components/page";
 import { StoreProvider } from "@/components/store";
@@ -12,7 +13,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <SidebarInset className="min-w-0">
           <PageTitle />
           <StoreProvider>
-            <main className="mx-auto w-full max-w-6xl flex-1 p-4 md:p-6">{children}</main>
+            <main className="mx-auto w-full max-w-6xl flex-1 p-4 pb-24 md:p-6 md:pb-24">{children}</main>
+            <Assistant />
           </StoreProvider>
         </SidebarInset>
       </SidebarProvider>
