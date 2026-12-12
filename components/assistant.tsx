@@ -2,7 +2,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { toast } from "sonner";
+<<<<<<< HEAD
 import { Check, Copy, Gauge, Loader2, MessageCircle, NotebookPen, Search, Send, Sparkles, Tags, X, type LucideIcon } from "lucide-react";
+=======
+import { Check, Copy, Gauge, Loader2, MessageCircle, NotebookPen, Search, Send, Sparkles, Tags, Trash2, Wand2, X, type LucideIcon } from "lucide-react";
+>>>>>>> 9763dea (Se agregan funcionalidades de modificacion de movimientos por ia)
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,17 +14,31 @@ import * as A from "@/lib/analytics";
 import { conceptKey, tokens } from "@/lib/concepts";
 import { addMonths, money } from "@/lib/format";
 import { sendPrefill } from "@/lib/prefill";
+<<<<<<< HEAD
+=======
+import type { Preview } from "@/lib/command";
+>>>>>>> 9763dea (Se agregan funcionalidades de modificacion de movimientos por ia)
 import type { AppState } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { api, useStore } from "./store";
 
 interface Suggestion { concept: string; categoryId: number; category: string; isNew: boolean; count: number; lastAmount: number; reason: string; source: "ia" | "local" }
+<<<<<<< HEAD
 interface Msg { id: number; role: "user" | "bot"; text?: string; suggestions?: Suggestion[]; pending?: boolean }
 type Mode = "concepto" | "llevo" | "libre";
+=======
+interface Msg { id: number; role: "user" | "bot"; text?: string; suggestions?: Suggestion[]; pending?: boolean; plan?: Preview; planState?: "open" | "working" | "done" | "cancelled" }
+type Mode = "concepto" | "llevo" | "libre" | "ordenes";
+interface BeforeRow { id: number; date: string; type: "ingreso" | "egreso"; categoryId: number; concept: string; amount: number; note: string; tag: string; source: string; batchId: string | null }
+>>>>>>> 9763dea (Se agregan funcionalidades de modificacion de movimientos por ia)
 
 const MODES: Record<Mode, { label: string; icon: LucideIcon; placeholder: string; intro: string; needsAi?: boolean }> = {
   concepto: { label: "¿Qué concepto uso?", icon: Tags, placeholder: "Ej. pan francés, salchichas…", intro: "Dime qué compraste y te digo con cuál de tus conceptos registrarlo. Puedes seguir escribiendo uno tras otro." },
   llevo: { label: "¿Cuánto llevo en…?", icon: Search, placeholder: "Un concepto o categoría. Ej. Pan, Comida", intro: "Escribe un concepto o categoría y te digo cuánto llevas este mes." },
+<<<<<<< HEAD
+=======
+  ordenes: { label: "Modificar", icon: Wand2, placeholder: "Ej. pasa todo lo de pichanga a Deportes", intro: "Dime qué cambiar y te muestro cuáles movimientos tocaría. Nada se modifica hasta que tú confirmes, y después puedes deshacerlo.", needsAi: true },
+>>>>>>> 9763dea (Se agregan funcionalidades de modificacion de movimientos por ia)
   libre: { label: "Pregunta libre", icon: Sparkles, placeholder: "Pregunta lo que quieras sobre tus finanzas", intro: "Pregúntame sobre tus gastos, ahorros o presupuestos.", needsAi: true },
 };
 
@@ -80,8 +98,45 @@ function SuggestionCard({ s, best, onUse }: { s: Suggestion; best: boolean; onUs
   );
 }
 
+<<<<<<< HEAD
 export function Assistant() {
   const { state } = useStore();
+=======
+function PlanCard({ m, onApply, onCancel }: { m: Msg; onApply: () => void; onCancel: () => void }) {
+  const p = m.plan!, st = m.planState;
+  const del = p.action === "delete";
+  const hidden = p.count - p.sample.length;
+  return (
+    <div className={cn("grid gap-2 rounded-xl border p-3", del ? "border-destructive/40 bg-destructive/5" : "bg-card")}>
+      <div className="text-sm font-medium">{p.count} {p.count === 1 ? "movimiento" : "movimientos"} {del ? "se eliminarían" : "cambiarían"}</div>
+      <ul className="grid gap-0.5 text-xs">{p.describe.map((d) => <li key={d} className="font-medium text-primary">{d}</li>)}</ul>
+      <ul className="grid divide-y rounded-lg border bg-background text-xs">
+        {p.sample.map((t) => (
+          <li key={t.id} className="flex items-center justify-between gap-2 px-2 py-1.5">
+            <span className="min-w-0 truncate"><span className="text-muted-foreground">{t.date.slice(8, 10)}/{t.date.slice(5, 7)}</span> {t.concept} <span className="text-muted-foreground">· {t.category}</span></span>
+            <span className="shrink-0 tabular-nums">{money(t.amount)}</span>
+          </li>
+        ))}
+        {hidden > 0 && <li className="px-2 py-1.5 text-muted-foreground">…y {hidden} más</li>}
+      </ul>
+      {p.notes.map((n) => <p key={n} className="text-xs text-muted-foreground">{n}</p>)}
+      {st === "done" ? <p className="flex items-center gap-1.5 text-xs font-medium text-primary"><Check className="size-3.5" /> Hecho. Si te equivocaste, usa «Deshacer» en el aviso.</p>
+        : st === "cancelled" ? <p className="text-xs text-muted-foreground">Cancelado, no se cambió nada.</p>
+        : (
+          <div className="flex gap-2">
+            <Button size="sm" variant={del ? "destructive" : "default"} className="h-8 flex-1" disabled={st === "working"} onClick={onApply}>
+              {st === "working" ? <Loader2 className="animate-spin" /> : del ? <Trash2 /> : <Check />} {del ? "Eliminar" : "Aplicar cambios"}
+            </Button>
+            <Button size="sm" variant="outline" className="h-8" disabled={st === "working"} onClick={onCancel}>Cancelar</Button>
+          </div>
+        )}
+    </div>
+  );
+}
+
+export function Assistant() {
+  const { state, refresh } = useStore();
+>>>>>>> 9763dea (Se agregan funcionalidades de modificacion de movimientos por ia)
   const router = useRouter();
   const path = usePathname();
   const [open, setOpen] = useState(false);
@@ -126,7 +181,14 @@ export function Assistant() {
     setBusy(true);
     const pending = add({ role: "bot", pending: true });
     try {
+<<<<<<< HEAD
       if (mode === "concepto") {
+=======
+      if (mode === "ordenes") {
+        const r = await api<{ preview?: Preview; message?: string }>("/api/ai/command", "POST", { text });
+        patch(pending, r.preview ? { pending: false, plan: r.preview, planState: "open", text: r.message || undefined } : { pending: false, text: r.message });
+      } else if (mode === "concepto") {
+>>>>>>> 9763dea (Se agregan funcionalidades de modificacion de movimientos por ia)
         const r = await api<{ suggestions: Suggestion[]; note?: string }>("/api/ai/concept", "POST", { text });
         patch(pending, r.suggestions.length
           ? { pending: false, suggestions: r.suggestions, text: r.note ?? (r.suggestions[0].isNew ? `No tienes algo parecido a «${text}». Te propongo crear uno:` : undefined) }
@@ -150,6 +212,33 @@ export function Assistant() {
     setOpen(false);
   }
 
+<<<<<<< HEAD
+=======
+  async function undo(before: BeforeRow[]) {
+    try {
+      await api("/api/transactions/restore", "POST", { rows: before });
+      await refresh();
+      toast.success("Cambios deshechos");
+    } catch (e) { toast.error((e as Error).message); }
+  }
+
+  async function apply(msg: Msg) {
+    const p = msg.plan;
+    if (!p || msg.planState !== "open") return;
+    patch(msg.id, { planState: "working" });
+    try {
+      const r = await api<{ updated: number; removed: number; before: BeforeRow[] }>("/api/transactions/bulk", "POST", { updates: p.updates, remove: p.remove, newCategory: p.newCategory });
+      patch(msg.id, { planState: "done" });
+      await refresh();
+      const n = r.updated + r.removed;
+      toast.success(`${r.removed ? "Eliminados" : "Modificados"} ${n} ${n === 1 ? "movimiento" : "movimientos"}`, { duration: 15000, action: { label: "Deshacer", onClick: () => undo(r.before) } });
+    } catch (e) {
+      patch(msg.id, { planState: "open" });
+      toast.error((e as Error).message);
+    }
+  }
+
+>>>>>>> 9763dea (Se agregan funcionalidades de modificacion de movimientos por ia)
   const Active = MODES[mode];
   return (
     <>
@@ -181,6 +270,12 @@ export function Assistant() {
                   <button type="button" onClick={() => instant("Resumen del mes", summary(state))} className="flex items-center gap-2 rounded-xl border p-3 text-left text-sm font-medium transition-colors hover:bg-accent"><Gauge className="size-4 text-primary" /> Resumen del mes</button>
                   <button type="button" onClick={() => instant("Presupuestos", budgets(state))} className="flex items-center gap-2 rounded-xl border p-3 text-left text-sm font-medium transition-colors hover:bg-accent"><Gauge className="size-4 text-primary" /> Presupuestos</button>
                 </div>
+<<<<<<< HEAD
+=======
+                <button type="button" onClick={() => pick("ordenes")} className="flex items-start gap-3 rounded-xl border p-3 text-left transition-colors hover:bg-accent">
+                  <Wand2 className="mt-0.5 size-4 shrink-0 text-primary" /><span className="text-sm"><b className="font-medium">Modificar movimientos</b><br /><span className="text-muted-foreground">“Pasa todo lo de pichanga a Deportes”. Ves la lista antes de confirmar y puedes deshacer.</span></span>
+                </button>
+>>>>>>> 9763dea (Se agregan funcionalidades de modificacion de movimientos por ia)
                 <button type="button" onClick={() => pick("libre")} className="flex items-start gap-3 rounded-xl border p-3 text-left transition-colors hover:bg-accent">
                   <Sparkles className="mt-0.5 size-4 shrink-0 text-primary" /><span className="text-sm"><b className="font-medium">Pregunta libre</b><br /><span className="text-muted-foreground">Cualquier duda sobre tus finanzas.</span></span>
                 </button>
@@ -192,6 +287,10 @@ export function Assistant() {
                 <div className={cn("grid max-w-[92%] gap-2 text-sm", m.role === "user" ? "rounded-2xl rounded-br-sm bg-primary px-3 py-2 text-primary-foreground" : "w-full")}>
                   {m.pending && <div className="flex w-fit items-center gap-2 rounded-2xl rounded-bl-sm bg-muted px-3 py-2 text-muted-foreground" role="status"><Loader2 className="size-3.5 animate-spin" /> Pensando…</div>}
                   {m.text && <p className={cn("whitespace-pre-wrap", m.role === "bot" && "w-fit max-w-full rounded-2xl rounded-bl-sm bg-muted px-3 py-2")}>{m.text}</p>}
+<<<<<<< HEAD
+=======
+                  {m.plan && <PlanCard m={m} onApply={() => apply(m)} onCancel={() => patch(m.id, { planState: "cancelled" })} />}
+>>>>>>> 9763dea (Se agregan funcionalidades de modificacion de movimientos por ia)
                   {m.suggestions?.map((s, i) => <SuggestionCard key={s.concept} s={s} best={i === 0} onUse={() => use(s)} />)}
                 </div>
               </div>

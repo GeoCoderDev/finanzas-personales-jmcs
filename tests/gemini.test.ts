@@ -45,3 +45,19 @@ describe("withFallback", () => {
     expect(t).toBeLessThanOrEqual(48000);
   });
 });
+<<<<<<< HEAD
+=======
+
+import { modelChain, pickModels } from "@/lib/gemini";
+
+describe("modelos vigentes", () => {
+  it("los respaldos por defecto ya no incluyen modelos 2.5 retirados", () => {
+    expect(modelChain({} as NodeJS.ProcessEnv)).toEqual(["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.1-flash-lite"]);
+  });
+  it("descubre modelos de texto estables, del más nuevo al más viejo, sin preview/tts/imagen", () => {
+    const list = ["gemini-3.1-flash-lite", "gemini-3.8-flash", "gemini-3.8-flash-tts", "gemini-3.5-flash-lite", "gemini-3.1-flash-image", "gemini-3.1-pro-preview", "gemini-2.5-flash", "text-embedding-005", "gemini-3.6-flash"]
+      .map((n) => ({ name: `models/${n}`, supportedActions: n.includes("embedding") ? ["embedContent"] : ["generateContent"] }));
+    expect(pickModels(list, ["gemini-3.5-flash-lite"])).toEqual(["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.1-flash-lite"]);
+  });
+});
+>>>>>>> 9763dea (Se agregan funcionalidades de modificacion de movimientos por ia)
