@@ -5,11 +5,7 @@ export const model = () => process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 
 /** Modelos a probar en orden: el principal y luego los de respaldo (GEMINI_FALLBACK_MODELS, separados por coma). */
 export function modelChain(env: NodeJS.ProcessEnv = process.env) {
-<<<<<<< HEAD
-  const fallbacks = (env.GEMINI_FALLBACK_MODELS ?? "gemini-2.5-flash,gemini-2.5-flash-lite").split(",").map((m) => m.trim()).filter(Boolean);
-=======
   const fallbacks = (env.GEMINI_FALLBACK_MODELS ?? "gemini-3.8-flash,gemini-3.1-flash-lite").split(",").map((m) => m.trim()).filter(Boolean);
->>>>>>> 9763dea (Se agregan funcionalidades de modificacion de movimientos por ia)
   return [...new Set([env.GEMINI_MODEL || "gemini-3.5-flash-lite", ...fallbacks])];
 }
 
@@ -17,8 +13,6 @@ const statusOf = (e: unknown) => (e instanceof ApiError ? e.status : (e as { sta
 /** Sin status = no hubo respuesta (timeout, red caída): también vale la pena reintentar. */
 export const isBusy = (e: unknown) => { const s = statusOf(e); return s === 0 || s === 429 || s === 500 || s === 502 || s === 503 || s === 504; };
 
-<<<<<<< HEAD
-=======
 /**
  * De la lista de modelos de la cuenta, elige los de texto "flash" estables (sin preview/tts/live/imagen),
  * del más nuevo al más viejo. Así el respaldo sigue funcionando cuando Google retira un nombre.
@@ -38,7 +32,6 @@ const dead = new Map<string, number>();
 let discovered: { at: number; names: { name?: string; supportedActions?: string[] }[] } | null = null;
 const HOUR = 3600_000;
 
->>>>>>> 9763dea (Se agregan funcionalidades de modificacion de movimientos por ia)
 interface Options { models: string[]; budgetMs: number; retryDelayMs?: number; sleep?: (ms: number) => Promise<void>; now?: () => number }
 
 /**
@@ -103,23 +96,6 @@ export async function generate(parts: Part[], system: string, schema?: object, b
   }, { models, budgetMs: Math.max(budgetMs - (Date.now() - started), 4000) });
 
   try {
-<<<<<<< HEAD
-    const text = await withFallback(async (name, timeout) => {
-      const res = await ai.models.generateContent({
-        model: name,
-        contents: [{ role: "user", parts }],
-        config: {
-          systemInstruction: system,
-          httpOptions: { timeout },
-          abortSignal: AbortSignal.timeout(timeout + 1000),
-          ...(schema ? { responseMimeType: "application/json", responseJsonSchema: schema } : {}),
-        },
-      });
-      if (!res.text) throw Object.assign(new Error("respuesta vacía"), { status: 503 });
-      return res.text;
-    }, { models: modelChain(), budgetMs });
-    return text;
-=======
     const alive = modelChain().filter((m) => !((dead.get(m) ?? 0) > Date.now() - HOUR / 2));
     try {
       return await attempt(alive.length ? alive : modelChain());
@@ -136,17 +112,12 @@ export async function generate(parts: Part[], system: string, schema?: object, b
       console.warn(`Gemini: ningún modelo configurado existe (${tried.join(", ")}); probando ${extra.join(", ")}. Actualiza GEMINI_MODEL.`);
       return await attempt(extra);
     }
->>>>>>> 9763dea (Se agregan funcionalidades de modificacion de movimientos por ia)
   } catch (e) {
     if (e instanceof HttpError) throw e;
     console.error("Gemini:", e);
     const status = statusOf(e);
     if (status === 400 || status === 401 || status === 403) throw new HttpError(502, "Gemini rechazó la petición. Revisa GEMINI_API_KEY.");
-<<<<<<< HEAD
-    if (status === 404) throw new HttpError(502, `El modelo "${model()}" no está disponible. Cambia GEMINI_MODEL.`);
-=======
     if (status === 404) throw new HttpError(502, `Ningún modelo de Gemini está disponible (probé: ${tried.join(", ")}). Cambia GEMINI_MODEL por uno vigente.`);
->>>>>>> 9763dea (Se agregan funcionalidades de modificacion de movimientos por ia)
     if (isBusy(e)) throw new HttpError(503, "Los servidores de Google están saturados. Ya probé con modelos de respaldo; intenta de nuevo en un minuto o regístralo en la pestaña Manual.");
     throw new HttpError(502, "No se pudo contactar a Gemini. Intenta de nuevo.");
   }

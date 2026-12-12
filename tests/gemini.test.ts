@@ -45,8 +45,6 @@ describe("withFallback", () => {
     expect(t).toBeLessThanOrEqual(48000);
   });
 });
-<<<<<<< HEAD
-=======
 
 import { modelChain, pickModels } from "@/lib/gemini";
 
@@ -60,4 +58,3 @@ describe("modelos vigentes", () => {
     expect(pickModels(list, ["gemini-3.5-flash-lite"])).toEqual(["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.1-flash-lite"]);
   });
 });
->>>>>>> 9763dea (Se agregan funcionalidades de modificacion de movimientos por ia)
