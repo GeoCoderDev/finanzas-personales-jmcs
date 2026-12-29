@@ -3,7 +3,7 @@ import { todayIn } from "./format";
 import type { AppState, Category, Settings, Tx } from "./types";
 
 export const timeZone = () => process.env.APP_TIMEZONE || "America/Lima";
-export const DEFAULT_SETTINGS: Settings = { initialBalance: 0, smallExpense: 1000, dashboard: [] };
+export const DEFAULT_SETTINGS: Settings = { initialBalance: 0, smallExpense: 1000, dashboard: [], caps: {} };
 
 export async function categories(): Promise<Category[]> {
   const r = await db().query(`SELECT id, name, type, budget_cents AS budget, is_savings AS "isSavings", archived FROM categories ORDER BY type, id`);

@@ -1,17 +1,21 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, LineChart, PiggyBank, Plus, SlidersHorizontal, TrendingDown, TrendingUp, Wallet } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Gauge, PiggyBank, Plus, SlidersHorizontal, TrendingDown, TrendingUp, Wallet } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Meter } from "@/components/charts";
+import { Field } from "@/components/field";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
 import { PageHeader, Stat } from "@/components/page";
 import { api, useStore } from "@/components/store";
 import { layout, WIDGETS } from "@/components/widgets";
 import * as A from "@/lib/analytics";
-import { addMonths, money, monthLabel } from "@/lib/format";
+import { addMonths, money, monthLabel, toCents } from "@/lib/format";
 import type { Widget } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -23,7 +27,9 @@ export default function Dashboard() {
   const balance = A.balances(state, month);
   const spent = A.sum(A.inMonth(A.expenses(state), month));
   const earned = A.sum(A.inMonth(A.incomes(state), month));
-  const projected = A.projection(state, month);
+  const cap = A.capStatus(state, month);
+  const [capOpen, setCapOpen] = useState(false);
+  const [capText, setCapText] = useState("");
   const previous = A.sum(A.inMonth(A.expenses(state), addMonths(month, -1)));
 
   const move = (i: number, delta: number) => {
@@ -52,10 +58,35 @@ export default function Dashboard() {
           hint={<>{money(balance.assigned)} en fondos · <Link className="text-primary hover:underline" href="/ahorros">ver</Link></>} />
         <Stat label="Ingresos del mes" icon={<TrendingUp className="size-4 text-good" />} value={money(earned)} />
         <Stat label="Egresos del mes" icon={<TrendingDown className="size-4 text-bad" />} value={money(spent)} hint={`Mes anterior: ${money(previous)}`} />
-        {projected != null
-          ? <Stat className="col-span-2 lg:col-span-1" label="Proyección de egresos" icon={<LineChart className="size-4" />} value={money(projected)} hint="Estimado al cierre del mes" />
-          : <Stat className="col-span-2 lg:col-span-1" label="Balance del mes" icon={<LineChart className="size-4" />} tone={earned - spent < 0 ? "bad" : "good"} value={money(earned - spent)} />}
+        <Stat className="col-span-2 lg:col-span-1" label={cap ? "Te queda de tu tope" : "Tope de gasto"} icon={<Gauge className="size-4" />}
+          tone={cap ? (cap.left < 0 ? "bad" : cap.ratio >= 0.85 ? "warn" : "good") : undefined}
+          value={cap ? money(cap.left) : "Sin definir"}
+          hint={<span className="grid gap-1.5">
+            {cap && <Meter value={cap.ratio} tone={cap.ratio > 1 ? "bad" : cap.ratio >= 0.85 ? "warn" : "good"} className="h-1.5" />}
+            <span>{cap ? (cap.left < 0 ? `Te pasaste ${money(-cap.left)} de ${money(cap.cap)}` : `${money(cap.spent)} de ${money(cap.cap)}`) : "Un máximo de egresos por mes"}</span>
+            <span>
+              {cap?.perDay != null && cap.left >= 0 && `≈ ${money(cap.perDay)} al día · `}<button type="button" className="text-primary hover:underline" onClick={() => { setCapText(cap ? String(cap.cap / 100) : ""); setCapOpen(true); }}>{cap ? "cambiar tope" : "definir tope"}</button>
+            </span>
+          </span>} />
       </div>
+
+      <Dialog open={capOpen} onOpenChange={setCapOpen}>
+        <DialogContent className="sm:max-w-md">
+          <form className="grid gap-4" onSubmit={(e) => {
+            e.preventDefault();
+            const cents = toCents(capText || "0");
+            run(() => api("/api/settings", "PUT", { caps: { ...(state.settings.caps ?? {}), [month]: cents } }), cents ? "Tope guardado" : "Tope quitado").then((ok) => ok && setCapOpen(false));
+          }}>
+            <DialogHeader><DialogTitle>Tope de gasto · {monthLabel(month)}</DialogTitle>
+              <DialogDescription>Lo máximo que quieres gastar en el mes. Rige desde este mes en adelante, hasta que lo cambies en otro mes.</DialogDescription></DialogHeader>
+            <Field label="Máximo de egresos (S/)"><Input autoFocus type="number" min="0" step="0.01" inputMode="decimal" value={capText} onChange={(e) => setCapText(e.target.value)} placeholder="Ej. 2400" /></Field>
+            <DialogFooter className="sm:justify-between">
+              <Button type="button" variant="ghost" disabled={!cap} onClick={() => run(() => api("/api/settings", "PUT", { caps: { ...(state.settings.caps ?? {}), [month]: 0 } }), "Tope quitado").then((ok) => ok && setCapOpen(false))}>Quitar tope</Button>
+              <Button>Guardar</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       {!state.transactions.length && (
         <Alert><AlertDescription>Aún no hay movimientos. <Link className="font-medium text-primary hover:underline" href="/importar">Importa tu Excel</Link> para empezar con todo tu historial.</AlertDescription></Alert>

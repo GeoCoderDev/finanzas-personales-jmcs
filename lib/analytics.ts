@@ -107,6 +107,24 @@ export function suggestedFixed(s: AppState) {
   });
 }
 
+/** Tope máximo de egresos del mes: el último definido en ese mes o antes. null si no hay (o si se quitó con 0). */
+export function monthlyCap(s: AppState, ym: string) {
+  const caps = s.settings.caps ?? {};
+  const key = Object.keys(caps).filter((k) => k <= ym).sort().pop();
+  return key && caps[key] > 0 ? { cap: caps[key], since: key } : null;
+}
+
+/** Estado frente al tope: lo gastado, lo que queda y cuánto puedes gastar por día el resto del mes. */
+export function capStatus(s: AppState, ym: string) {
+  const c = monthlyCap(s, ym);
+  if (!c) return null;
+  const spent = sum(inMonth(expenses(s), ym));
+  const current = ym === s.today.slice(0, 7);
+  const daysLeft = current ? daysInMonth(ym) - Number(s.today.slice(8)) + 1 : 0; // incluye hoy
+  const left = c.cap - spent;
+  return { cap: c.cap, since: c.since, spent, left, ratio: spent / c.cap, daysLeft, perDay: current && left > 0 && daysLeft > 0 ? Math.floor(left / daysLeft) : null };
+}
+
 /** Proyección de gasto al cierre: pagos fijos pendientes + ritmo del gasto variable. */
 export function projection(s: AppState, ym: string) {
   if (ym !== s.today.slice(0, 7)) return null;

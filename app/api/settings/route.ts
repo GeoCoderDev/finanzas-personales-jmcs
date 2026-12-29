@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 const schema = z.object({
   initialBalance: z.number().int().min(-100_000_000_000).max(100_000_000_000).optional(),
   smallExpense: z.number().int().positive().max(100_000_000).optional(),
+  caps: z.record(z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/), z.number().int().min(0).max(100_000_000_000)).refine((c) => Object.keys(c).length <= 240).optional(),
   dashboard: z.array(z.object({ id: z.string().max(40), visible: z.boolean(), wide: z.boolean() })).max(40).optional(),
 });
 

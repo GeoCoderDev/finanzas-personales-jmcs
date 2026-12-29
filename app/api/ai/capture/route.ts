@@ -12,8 +12,8 @@ export const maxDuration = 60;
 
 const input = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("texto"), text: z.string().trim().min(1).max(2000) }),
-  z.object({ kind: z.literal("voz"), data: z.string().min(100).max(4_200_000), mimeType: z.literal("audio/wav") }),
-  z.object({ kind: z.literal("boleta"), data: z.string().min(100).max(4_200_000), mimeType: z.enum(["image/jpeg", "image/png", "image/webp", "application/pdf"]) }),
+  z.object({ kind: z.literal("voz"), data: z.string().min(100).max(4_200_000), mimeType: z.literal("audio/wav"), hint: z.string().trim().max(500).optional() }),
+  z.object({ kind: z.literal("boleta"), data: z.string().min(100).max(4_200_000), mimeType: z.enum(["image/jpeg", "image/png", "image/webp", "application/pdf"]), hint: z.string().trim().max(500).optional() }),
 ]);
 
 const jsonSchema = {
@@ -80,6 +80,10 @@ REGLAS
     data.kind === "texto" ? [{ text: `Registra lo siguiente:\n${data.text}` }]
     : data.kind === "voz" ? [{ text: "Transcribe este audio en \"transcript\" y registra los movimientos que se mencionan." }, { inlineData: { data: data.data, mimeType: data.mimeType } }]
     : [{ text: "Esta es una boleta, factura o comprobante (puede ser captura de Yape o Plin). Extrae cada ítem pagado como un movimiento, con la fecha del comprobante. Los descuentos réstalos del ítem; no pongas subtotales, IGV ni vuelto como ítems. Pon el total pagado en receiptTotal y el nombre del comercio en la nota de cada ítem." }, { inlineData: { data: data.data, mimeType: data.mimeType } }];
+
+  // Indicación opcional del usuario ("el arroz va como Comida", "los pasajes ponlos como Pasaje"…)
+  const hint = data.kind === "texto" ? "" : (data.hint ?? "");
+  if (hint) parts.push({ text: `INDICACIONES DEL USUARIO para este registro (síguelas al elegir concepto, categoría, etiqueta o nota de los ítems que mencionan; si piden usar un concepto concreto, úsalo tal cual; no cambian las demás reglas ni el formato de salida):\n${hint}` });
 
   const text = await generate(parts, system, jsonSchema);
   let parsed;

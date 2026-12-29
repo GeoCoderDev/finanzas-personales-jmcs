@@ -14,7 +14,8 @@ export interface Goal { id: number; name: string; kind: Kind; target: number | n
 export interface Contribution { id: number; goalId: number; date: string; amount: number }
 export interface Recurring { id: number; concept: string; categoryId: number; amount: number; day: number }
 export interface Widget { id: string; visible: boolean; wide: boolean }
-export interface Settings { initialBalance: number; smallExpense: number; dashboard: Widget[] }
+/** caps: tope máximo de egresos por mes ("AAAA-MM" -> céntimos). Rige desde ese mes hasta que otro lo cambie; 0 = sin tope. */
+export interface Settings { initialBalance: number; smallExpense: number; dashboard: Widget[]; caps?: Record<string, number> }
 export interface AppState {
   today: string;
   aiEnabled: boolean;

@@ -9,6 +9,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Field } from "@/components/field";
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PageHeader } from "@/components/page";
@@ -27,6 +29,8 @@ export default function Registrar() {
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [text, setText] = useState("");
+  const [hint, setHint] = useState("");
+  const [file, setFile] = useState<File | null>(null);
   const [form, setForm] = useState<Form>(blank);
   const [formKey, setFormKey] = useState(0);
   const [review, setReview] = useState<Review | null>(null);
@@ -34,6 +38,8 @@ export default function Registrar() {
   const [seconds, setSeconds] = useState<number | null>(null);
   const recorder = useRef<MediaRecorder | null>(null);
   const timer = useRef<ReturnType<typeof setInterval>>(undefined);
+  const hintRef = useRef("");
+  hintRef.current = hint;
   const category = (id: number) => state.categories.find((c) => c.id === id)?.name;
 
   useEffect(() => () => {
@@ -52,7 +58,7 @@ export default function Registrar() {
         const items = res.items.map(({ date, type, categoryId, concept, amount, note, tag }) => ({ date, type, categoryId, concept, amount, note, tag }));
         const { batchId } = await api<{ batchId: string }>("/api/transactions", "POST", { source, items });
         setSaved({ batchId, transcript: res.transcript, items: res.items });
-        setText("");
+        setText(""); setHint(""); setFile(null);
         await refresh();
       } else {
         setReview({ source, ...res, items: res.items.map((i, key) => ({ ...i, key, amount: i.amount ? (i.amount / 100).toFixed(2) : "" })) });
@@ -75,7 +81,7 @@ export default function Registrar() {
       rec.onstop = () => {
         clearInterval(timer.current); setSeconds(null);
         stream.getTracks().forEach((t) => t.stop());
-        capture("voz", async () => ({ kind: "voz", mimeType: "audio/wav", data: await toWav(new Blob(chunks, { type: rec.mimeType })) }));
+        capture("voz", async () => ({ kind: "voz", mimeType: "audio/wav", hint: hintRef.current, data: await toWav(new Blob(chunks, { type: rec.mimeType })) }));
       };
       recorder.current = rec;
       rec.start();
@@ -97,7 +103,7 @@ export default function Registrar() {
     });
     if (!ok) return;
     toast({ text: `${r.items.length} movimiento(s) guardado(s)`, undo: () => api(`/api/batch/${batchId}`, "DELETE") });
-    setReview(null); setText("");
+    setReview(null); setText(""); setHint(""); setFile(null);
   }
 
   async function saveManual(e: React.FormEvent) {
@@ -151,6 +157,9 @@ export default function Registrar() {
                 {seconds !== null ? `Grabando… ${seconds}s (toca para terminar)` : "Di, por ejemplo: “gasté 20 soles en café y 5 en un emoliente”"}
               </p>
             </div>
+            <Field label="Indicación para la grabación (opcional)" hint="Ej. “las pilas ponlas como Pilas”, “todo esto fue impulsivo”. Si escribes el texto abajo, pon ahí mismo lo que necesites.">
+              <Input value={hint} maxLength={500} onChange={(e) => setHint(e.target.value)} placeholder="Qué concepto o categoría usar…" disabled={seconds !== null || !!busy} />
+            </Field>
             <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (text.trim()) capture("texto", async () => ({ kind: "texto", text })); }}>
               <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="…o escríbelo aquí" aria-label="Escribir movimientos" />
               <Button disabled={!!busy || !text.trim() || seconds !== null}><Send /> <span className="hidden sm:inline">Registrar</span></Button>
@@ -164,7 +173,12 @@ export default function Registrar() {
           <CardContent className="grid gap-4">
             <p className="text-sm text-muted-foreground">Sube una foto o PDF de tu boleta, factura o captura de Yape/Plin. Podrás corregir todo antes de guardar.</p>
             <Input type="file" accept="image/*,application/pdf" aria-label="Archivo de boleta" disabled={!!busy} className="cursor-pointer"
-              onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file) capture("boleta", async () => ({ kind: "boleta", ...(await prepareReceipt(file)) })); }} />
+              onChange={(e) => { setFile(e.target.files?.[0] ?? null); e.target.value = ""; }} />
+            {file && <p className="flex items-center justify-between gap-2 rounded-lg border bg-muted/40 px-3 py-2 text-sm"><span className="min-w-0 truncate">{file.name}</span><button type="button" className="shrink-0 text-xs text-muted-foreground hover:text-foreground" onClick={() => setFile(null)}>Quitar</button></p>}
+            <Field label="Indicación (opcional)" hint="Ej. “el arroz y los fideos van como Abarrotes”, “usa el concepto Pan para las bolsas de pan”.">
+              <Textarea value={hint} maxLength={500} rows={2} onChange={(e) => setHint(e.target.value)} placeholder="Qué concepto o categoría usar para ciertos ítems…" disabled={!!busy} />
+            </Field>
+            <Button disabled={!file || !!busy} onClick={() => file && capture("boleta", async () => ({ kind: "boleta", hint, ...(await prepareReceipt(file)) }))}><Receipt /> Analizar boleta</Button>
           </CardContent>
         </Card>
       )}

@@ -50,8 +50,8 @@ function howMuch(state: AppState, text: string) {
 function summary(state: AppState) {
   const month = state.today.slice(0, 7);
   const b = A.balances(state, month), spent = A.sum(A.inMonth(A.expenses(state), month)), earned = A.sum(A.inMonth(A.incomes(state), month));
-  const projected = A.projection(state, month);
-  return [`Libre para gastar: ${money(b.available)}`, `Ingresos del mes: ${money(earned)}`, `Egresos del mes: ${money(spent)}`, projected != null && `Proyección de egresos: ${money(projected)}`, `Saldo total: ${money(b.total)}`].filter(Boolean).join("\n");
+  const cap = A.capStatus(state, month);
+  return [`Libre para gastar: ${money(b.available)}`, `Ingresos del mes: ${money(earned)}`, `Egresos del mes: ${money(spent)}`, cap && (cap.left < 0 ? `Tope del mes: te pasaste ${money(-cap.left)} (tope ${money(cap.cap)})` : `Tope del mes: te quedan ${money(cap.left)} de ${money(cap.cap)}${cap.perDay != null ? ` (≈ ${money(cap.perDay)} al día)` : ""}`), `Saldo total: ${money(b.total)}`].filter(Boolean).join("\n");
 }
 
 function budgets(state: AppState) {
