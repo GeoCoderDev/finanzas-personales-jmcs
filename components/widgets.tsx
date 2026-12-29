@@ -9,6 +9,7 @@ import * as A from "@/lib/analytics";
 import { conceptKey } from "@/lib/concepts";
 import { money, shortMonth, dayLabel } from "@/lib/format";
 import { tagColor, tagLabel } from "@/lib/tags";
+import { limitRows, SCOPE_LABEL } from "@/lib/limits";
 import { KIND_LABEL, type AppState, type Widget } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Columns, Donut, Lines, Meter, Ranking } from "./charts";
@@ -148,10 +149,30 @@ export function Insights({ state, month, limit = 100 }: Props & { limit?: number
   );
 }
 
+export function Limits({ state, month }: Props) {
+  const rows = limitRows(state, month);
+  if (!rows.length) return <Empty>Sin topes por etiqueta, categoría o concepto. <Link className={A_LINK} href="/reglas">Crear uno</Link></Empty>;
+  return (
+    <div className="grid gap-4">
+      {rows.map((r) => (
+        <div key={r.key} className="grid gap-1.5">
+          <div className="flex items-center justify-between gap-3 text-sm">
+            <span className="min-w-0 truncate">{r.label} <span className="text-xs text-muted-foreground">{SCOPE_LABEL[r.scope].toLowerCase()}</span></span>
+            <span className="shrink-0 tabular text-muted-foreground">{money(r.spent)} / {money(r.amount)}</span>
+          </div>
+          <Meter value={r.ratio} tone={r.ratio > 1 ? "bad" : r.ratio >= 0.8 ? "warn" : "good"} />
+        </div>
+      ))}
+      <Link className={`${A_LINK} text-sm`} href="/reglas">Administrar topes</Link>
+    </div>
+  );
+}
+
 export const WIDGETS: { id: string; title: string; wide?: boolean; hidden?: boolean; render: (p: Props) => React.ReactNode }[] = [
   { id: "insights", title: "Alertas y patrones", wide: true, render: (p) => <Insights {...p} limit={3} /> },
   { id: "categories", title: "Distribución de egresos", render: ({ state, month }) => <Donut data={byCategory(state, A.inMonth(A.expenses(state), month))} /> },
   { id: "flow", title: "Ingresos vs egresos (6 meses)", render: ({ state, month }) => <Columns x="label" series={[{ key: "ingresos", label: "Ingresos" }, { key: "egresos", label: "Egresos" }]} data={A.monthlyFlow(state, month).map((m) => ({ ...m, label: shortMonth(m.month) }))} /> },
+  { id: "limits", title: "Topes del mes", render: (p) => <Limits {...p} /> },
   { id: "budgets", title: "Presupuesto vs real", render: (p) => <Budgets {...p} /> },
   { id: "detail", title: "Detalle por categoría", render: (p) => <CategoryDetail {...p} /> },
   { id: "pace", title: "Gasto acumulado vs mes anterior", render: ({ state, month }) => <Lines x="day" series={[{ key: "actual", label: "Este mes" }, { key: "anterior", label: "Mes anterior" }]} data={A.cumulative(state, month)} /> },

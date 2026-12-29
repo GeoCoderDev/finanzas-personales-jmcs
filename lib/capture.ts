@@ -4,6 +4,8 @@ import { conceptKey, matchConcept, similarity, tokens, type KnownConcept } from 
 import { isDate } from "./format";
 import { TAGS, type Category, type Draft, type Tx } from "./types";
 import { normalizeTag } from "./tags";
+import { applyRules } from "./rules";
+import type { Rule } from "./types";
 
 export const aiSchema = z.object({
   transcript: z.string().default(""),
@@ -24,7 +26,7 @@ export const aiSchema = z.object({
 
 type AiItem = Omit<z.infer<typeof aiSchema>["items"][number], "original"> & { original?: string };
 
-export function toDrafts(items: AiItem[], ctx: { today: string; categories: Category[]; known: KnownConcept[]; transactions: Tx[]; tags?: string[] }): Draft[] {
+export function toDrafts(items: AiItem[], ctx: { today: string; categories: Category[]; known: KnownConcept[]; transactions: Tx[]; tags?: string[]; rules?: Rule[] }): Draft[] {
   const lower = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").trim();
   return items.map((item) => {
     const type = item.type === "ingreso" ? "ingreso" as const : "egreso" as const;
@@ -63,12 +65,22 @@ export function toDrafts(items: AiItem[], ctx: { today: string; categories: Cate
     if (item.confidence < 0.7) doubts.push(item.doubt || "La IA no está segura");
 
     const note = item.note.trim().slice(0, 500) || (original && conceptKey(original) !== conceptKey(concept) ? original : match && raw.split(" ").length > concept.split(" ").length ? raw : "");
+    let tag: string = (ctx.tags ?? [...TAGS]).find((t) => t === normalizeTag(item.tag)) ?? "planificado";
+    // Reglas automáticas: pueden fijar categoría, etiqueta y nombre del concepto (se buscan en lo que dijiste y en el concepto)
+    const probe = `${concept} ${original} ${raw}`.trim();
+    const ruled = applyRules(ctx.rules, { type, categoryId: category!.id, concept: probe, tag }, ctx.categories);
+    let finalConcept = concept;
+    if (ruled.applied.length) {
+      category = ctx.categories.find((c) => c.id === ruled.item.categoryId) ?? category;
+      tag = ruled.item.tag;
+      if (ruled.item.concept !== probe) finalConcept = ruled.item.concept;
+    }
     return {
-      date, type, categoryId: category!.id, concept, amount, note,
-      tag: (ctx.tags ?? [...TAGS]).find((t) => t === normalizeTag(item.tag)) ?? "planificado",
+      date, type, categoryId: category!.id, concept: finalConcept, amount, note,
+      tag,
       matched: !!match,
       doubt: doubts.join(" · "),
-      duplicate: ctx.transactions.some((t) => t.date === date && t.amount === amount && conceptKey(t.concept) === conceptKey(concept)),
+      duplicate: ctx.transactions.some((t) => t.date === date && t.amount === amount && conceptKey(t.concept) === conceptKey(finalConcept)),
     };
   });
 }

@@ -1,3 +1,4 @@
+import { limitRows } from "./limits";
 import { balances, budgetStatus, expenses, groupSum, incomes, insights } from "./analytics";
 import { addMonths, money } from "./format";
 import type { AppState } from "./types";
@@ -20,6 +21,7 @@ GASTOS POR MES Y CATEGORÍA
 ${table(recent(expenses(s)), (t) => `${t.date.slice(0, 7)} ${name.get(t.categoryId)}`)}
 GASTOS POR MES Y CONCEPTO (con categoría y etiqueta)
 ${table(recent(expenses(s)), (t) => `${t.date.slice(0, 7)} ${t.concept} [${name.get(t.categoryId)}] ${t.tag}`)}
+TOPES POR ETIQUETA/CONCEPTO/CATEGORÍA: ${limitRows(s, month).map((l) => `${l.scope} ${l.label} ${money(l.spent)}/${money(l.amount)}`).join("; ") || "ninguno"}
 PRESUPUESTOS DEL MES: ${budgetStatus(s, month).map((x) => `${x.name} ${money(x.spent)}/${money(x.budget)}`).join("; ") || "sin definir"}
 FONDOS: ${s.goals.map((g) => `${g.name} (${g.kind}) ${money(s.contributions.filter((c) => c.goalId === g.id).reduce((a, c) => a + c.amount, 0))}${g.target ? `/${money(g.target)}` : ""}`).join("; ") || "ninguno"}
 Saldo total ${money(b.total)}, libre ${money(b.available)}, invertido ${money(b.invested)}, prestado ${money(b.lent)}.

@@ -41,6 +41,7 @@ export default function Registrar() {
   const [stream, setStream] = useState<MediaStream | null>(null);
   const recorder = useRef<MediaRecorder | null>(null);
   const timer = useRef<ReturnType<typeof setInterval>>(undefined);
+  const discard = useRef(false);
   const hintRef = useRef("");
   hintRef.current = hint;
   const addHint = (t: string) => setHint((h) => `${h ? `${h} ` : ""}${t}`.slice(0, 500));
@@ -74,6 +75,11 @@ export default function Registrar() {
     }
   }
 
+  function cancelRecording() {
+    const r = recorder.current;
+    if (r && r.state === "recording") { discard.current = true; r.stop(); }
+  }
+
   async function toggleRecording() {
     if (recorder.current?.state === "recording") { recorder.current.stop(); return; }
     setError("");
@@ -81,10 +87,12 @@ export default function Registrar() {
       const media = await navigator.mediaDevices.getUserMedia({ audio: true });
       const rec = new MediaRecorder(media);
       const chunks: Blob[] = [];
+      discard.current = false;
       rec.ondataavailable = (e) => chunks.push(e.data);
       rec.onstop = () => {
         clearInterval(timer.current); setSeconds(null); setStream(null);
         media.getTracks().forEach((t) => t.stop());
+        if (discard.current) { toast({ text: "Grabación cancelada, no se registró nada" }); return; }
         capture("voz", async () => ({ kind: "voz", mimeType: "audio/wav", hint: hintRef.current, data: await toWav(new Blob(chunks, { type: rec.mimeType })) }));
       };
       recorder.current = rec;
@@ -159,6 +167,9 @@ export default function Registrar() {
                 {seconds !== null ? <Square className="size-9 fill-current" /> : <Mic className="size-9" />}
               </Button>
               {seconds !== null && (
+                <Button type="button" variant="outline" size="sm" onClick={cancelRecording}><X /> Cancelar grabación</Button>
+              )}
+              {seconds !== null && (
                 <div className="flex w-full max-w-xs items-center gap-3 rounded-full border bg-muted/40 px-4 py-2 text-bad">
                   <span className="size-2 shrink-0 animate-pulse rounded-full bg-bad" aria-hidden />
                   <Waveform stream={stream} className="h-8 min-w-0 flex-1" />
@@ -166,7 +177,7 @@ export default function Registrar() {
                 </div>
               )}
               <p className="text-center text-sm text-muted-foreground">
-                {seconds !== null ? `Grabando… ${seconds}s (toca para terminar)` : "Di, por ejemplo: “gasté 20 soles en café y 5 en un emoliente”"}
+                {seconds !== null ? `Grabando… ${seconds}s (toca el cuadro para registrar, o cancela)` : "Di, por ejemplo: “gasté 20 soles en café y 5 en un emoliente”"}
               </p>
             </div>
             <Field label="Indicación para la grabación (opcional)" hint="Ej. “las pilas ponlas como Pilas”, “todo esto fue impulsivo”. Si escribes el texto abajo, pon ahí mismo lo que necesites.">

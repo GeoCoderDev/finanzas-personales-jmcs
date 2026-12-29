@@ -11,6 +11,11 @@ export async function customTags(): Promise<string[]> {
   return Array.isArray(r.rows[0]?.value) ? r.rows[0].value.filter((t: unknown) => typeof t === "string") : [];
 }
 
+export async function customRules(): Promise<import("./types").Rule[]> {
+  const r = await db().query(`SELECT value FROM settings WHERE key = 'rules'`);
+  return Array.isArray(r.rows[0]?.value) ? r.rows[0].value : [];
+}
+
 export async function categories(): Promise<Category[]> {
   const r = await db().query(`SELECT id, name, type, budget_cents AS budget, is_savings AS "isSavings", archived FROM categories ORDER BY type, id`);
   return r.rows;

@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
-import { ArrowLeftRight, Download, LayoutDashboard, LogOut, Moon, PiggyBank, PlusCircle, Settings, Sparkles, Sun, Target, Wallet } from "lucide-react";
+import { ArrowLeftRight, Download, LayoutDashboard, LogOut, Moon, PiggyBank, PlusCircle, Settings, Sparkles, SlidersHorizontal, Sun, Target, Wallet } from "lucide-react";
 import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from "@/components/ui/sidebar";
 import { api } from "./store";
 
@@ -15,6 +15,7 @@ const main = [
 const plan = [
   { href: "/ahorros", label: "Ahorros y fondos", icon: PiggyBank },
   { href: "/presupuestos", label: "Presupuestos", icon: Target },
+  { href: "/reglas", label: "Topes y reglas", icon: SlidersHorizontal },
 ];
 const system = [
   { href: "/importar", label: "Importar", icon: Download },

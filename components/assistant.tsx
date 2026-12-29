@@ -11,6 +11,10 @@ import { conceptKey, tokens } from "@/lib/concepts";
 import { addMonths, money, toCents } from "@/lib/format";
 import { OPEN_ASSISTANT_EVENT, sendPrefill } from "@/lib/prefill";
 import type { Preview } from "@/lib/command";
+import type { ConfigPreview } from "@/lib/config";
+import { limitRows, SCOPE_LABEL } from "@/lib/limits";
+import { ConfigCard } from "./config-card";
+import { DictateButton } from "./dictate";
 import type { AppState } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { prepareReceipt, toWav } from "./media";
@@ -18,7 +22,7 @@ import { Waveform } from "./waveform";
 import { api, useStore } from "./store";
 
 interface Suggestion { concept: string; categoryId: number; category: string; isNew: boolean; count: number; lastAmount: number; reason: string; source: "ia" | "local" }
-interface Msg { id: number; role: "user" | "bot"; text?: string; suggestions?: Suggestion[]; pending?: boolean; image?: string; plan?: Preview; planState?: "open" | "working" | "done" | "cancelled" }
+interface Msg { id: number; role: "user" | "bot"; text?: string; suggestions?: Suggestion[]; pending?: boolean; image?: string; config?: ConfigPreview; plan?: Preview; planState?: "open" | "working" | "done" | "cancelled" }
 type Mode = "concepto" | "llevo" | "libre" | "ordenes" | "puedo" | "consejo";
 /** Modos de IA que aceptan voz e imágenes. */
 const RICH: Mode[] = ["consejo", "libre"];
@@ -30,7 +34,7 @@ const MODES: Record<Mode, { label: string; icon: LucideIcon; placeholder: string
   llevo: { label: "¿Cuánto llevo en…?", icon: Search, placeholder: "Un concepto o categoría. Ej. Pan, Comida", intro: "Escribe un concepto o categoría y te digo cuánto llevas este mes." },
   puedo: { label: "¿Puedo gastar?", icon: ShieldCheck, placeholder: "Monto y qué es. Ej. 35 pizza", intro: "Antes de gastar, dime cuánto y en qué (ej. “35 pizza”) y te digo cómo afecta tu tope del mes y de hoy." },
   consejo: { label: "Aconséjame", icon: HeartHandshake, placeholder: "¿Qué quieres comprar? Escribe, habla o adjunta una foto", intro: "Cuéntame qué quieres gastar: escríbelo, háblame con el micrófono o adjunta una foto (producto, precio, menú, captura…). Te aconsejo con tu tope y tu historial; no registro nada.", needsAi: true },
-  ordenes: { label: "Modificar", icon: Wand2, placeholder: "Ej. pasa todo lo de pichanga a Deportes", intro: "Dime qué cambiar y te muestro cuáles movimientos tocaría. Nada se modifica hasta que tú confirmes, y después puedes deshacerlo.", needsAi: true },
+  ordenes: { label: "Modificar", icon: Wand2, placeholder: "Ej. pasa lo de pichanga a Deportes", intro: "Dime qué cambiar o configurar y te lo muestro antes de guardar. Puedes hablar con el micrófono. Ej.: “pasa todo lo de pichanga a Deportes”, “tope de 150 al mes en Comida”, “lo de taxi siempre va en Pasajes”, “crea la etiqueta regalo”. Nada se guarda hasta que confirmes y puedes deshacerlo.", needsAi: true },
   libre: { label: "Pregunta libre", icon: Sparkles, placeholder: "Pregunta lo que quieras sobre tus finanzas", intro: "Pregúntame sobre tus gastos, ahorros o presupuestos.", needsAi: true },
 };
 
@@ -84,8 +88,13 @@ function summary(state: AppState) {
 
 function budgets(state: AppState) {
   const rows = A.budgetStatus(state, state.today.slice(0, 7)).sort((a, b) => b.ratio - a.ratio);
-  if (!rows.length) return "Aún no tienes presupuestos definidos. Créalos en Presupuestos.";
-  return rows.map((r) => `${r.ratio > 1 ? "🔴" : r.ratio >= 0.8 ? "🟡" : "🟢"} ${r.name}: ${money(r.spent)} / ${money(r.budget)} (${Math.round(r.ratio * 100)}%)`).join("\n");
+  const limits = limitRows(state, state.today.slice(0, 7)).filter((l) => l.scope !== "categoria");
+  if (!rows.length && !limits.length) return "Aún no tienes presupuestos ni topes. Créalos en Topes y reglas (o pídemelo en «Modificar»).";
+  const dot = (ratio: number) => (ratio > 1 ? "🔴" : ratio >= 0.8 ? "🟡" : "🟢");
+  return [
+    ...rows.map((r) => `${dot(r.ratio)} ${r.name}: ${money(r.spent)} / ${money(r.budget)} (${Math.round(r.ratio * 100)}%)`),
+    ...limits.map((l) => `${dot(l.ratio)} ${l.label} (${SCOPE_LABEL[l.scope].toLowerCase()}): ${money(l.spent)} / ${money(l.amount)} (${Math.round(l.ratio * 100)}%)`),
+  ].join("\n");
 }
 
 function SuggestionCard({ s, best, onUse }: { s: Suggestion; best: boolean; onUse: () => void }) {
@@ -253,8 +262,8 @@ export function Assistant() {
     const pending = add({ role: "bot", pending: true });
     try {
       if (mode === "ordenes") {
-        const r = await api<{ preview?: Preview; message?: string }>("/api/ai/command", "POST", { text });
-        patch(pending, r.preview ? { pending: false, plan: r.preview, planState: "open", text: r.message || undefined } : { pending: false, text: r.message });
+        const r = await api<{ preview?: Preview; config?: ConfigPreview; message?: string }>("/api/ai/command", "POST", { text });
+        patch(pending, r.preview ? { pending: false, plan: r.preview, planState: "open", text: r.message || undefined } : r.config ? { pending: false, config: r.config, text: r.message || undefined } : { pending: false, text: r.message });
       } else if (mode === "concepto") {
         const r = await api<{ suggestions: Suggestion[]; note?: string }>("/api/ai/concept", "POST", { text });
         patch(pending, r.suggestions.length
@@ -344,10 +353,10 @@ export function Assistant() {
                 </button>
                 <div className="grid grid-cols-2 gap-3">
                   <button type="button" onClick={() => instant("Resumen del mes", summary(state))} className="flex items-center gap-2 rounded-xl border p-3 text-left text-sm font-medium transition-colors hover:bg-accent"><Gauge className="size-4 text-primary" /> Resumen del mes</button>
-                  <button type="button" onClick={() => instant("Presupuestos", budgets(state))} className="flex items-center gap-2 rounded-xl border p-3 text-left text-sm font-medium transition-colors hover:bg-accent"><Gauge className="size-4 text-primary" /> Presupuestos</button>
+                  <button type="button" onClick={() => instant("Presupuestos y topes", budgets(state))} className="flex items-center gap-2 rounded-xl border p-3 text-left text-sm font-medium transition-colors hover:bg-accent"><Gauge className="size-4 text-primary" /> Presupuestos y topes</button>
                 </div>
                 <button type="button" onClick={() => pick("ordenes")} className="flex items-start gap-3 rounded-xl border p-3 text-left transition-colors hover:bg-accent">
-                  <Wand2 className="mt-0.5 size-4 shrink-0 text-primary" /><span className="text-sm"><b className="font-medium">Modificar movimientos</b><br /><span className="text-muted-foreground">“Pasa todo lo de pichanga a Deportes”. Ves la lista antes de confirmar y puedes deshacer.</span></span>
+                  <Wand2 className="mt-0.5 size-4 shrink-0 text-primary" /><span className="text-sm"><b className="font-medium">Modificar y configurar</b><br /><span className="text-muted-foreground">Cambiar movimientos, crear topes, reglas o etiquetas con una orden (también por voz). Confirmas antes de guardar.</span></span>
                 </button>
                 <button type="button" onClick={() => pick("libre")} className="flex items-start gap-3 rounded-xl border p-3 text-left transition-colors hover:bg-accent">
                   <Sparkles className="mt-0.5 size-4 shrink-0 text-primary" /><span className="text-sm"><b className="font-medium">Pregunta libre</b><br /><span className="text-muted-foreground">Cualquier duda sobre tus finanzas.</span></span>
@@ -361,6 +370,7 @@ export function Assistant() {
                   {m.pending && <div className="flex w-fit items-center gap-2 rounded-2xl rounded-bl-sm bg-muted px-3 py-2 text-muted-foreground" role="status"><Loader2 className="size-3.5 animate-spin" /> Pensando…</div>}
                   {m.image && /* eslint-disable-next-line @next/next/no-img-element */ <img src={m.image} alt="Imagen adjunta" className="max-h-40 w-auto rounded-lg object-cover" />}
                   {m.text && <p className={cn("whitespace-pre-wrap", m.role === "bot" && "w-fit max-w-full rounded-2xl rounded-bl-sm bg-muted px-3 py-2")}>{m.text}</p>}
+                  {m.config && <ConfigCard preview={m.config} />}
                   {m.plan && <PlanCard m={m} onApply={() => apply(m)} onCancel={() => patch(m.id, { planState: "cancelled" })} />}
                   {m.suggestions?.map((s, i) => <SuggestionCard key={s.concept} s={s} best={i === 0} onUse={() => use(s)} />)}
                 </div>
@@ -404,6 +414,10 @@ export function Assistant() {
                   </div>
                 )
                 : <Input ref={field} value={input} maxLength={600} onChange={(e) => setInput(e.target.value)} placeholder={Active.placeholder} aria-label="Mensaje al asistente" disabled={busy} />}
+              {mode === "ordenes" && seconds === null && <DictateButton onText={(t) => setInput((x) => `${x ? `${x} ` : ""}${t}`.slice(0, 600))} disabled={busy} />}
+              {seconds !== null && (
+                <Button type="button" size="icon" variant="outline" onClick={cancelRecording} aria-label="Cancelar grabación" title="Cancelar (no se envía)"><X /></Button>
+              )}
               {RICH.includes(mode) && state.aiEnabled && (
                 <Button type="button" size="icon" variant={seconds !== null ? "destructive" : "outline"} disabled={busy} onClick={toggleMic} className={cn(seconds !== null && "animate-pulse")}
                   aria-label={seconds !== null ? "Detener y enviar nota de voz" : "Hablar"}>{seconds !== null ? <Square className="fill-current" /> : <Mic />}</Button>

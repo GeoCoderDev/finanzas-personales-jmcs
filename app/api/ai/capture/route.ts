@@ -3,7 +3,7 @@ import { z } from "zod";
 import { body, handler, HttpError } from "@/lib/api";
 import { aiSchema, toDrafts } from "@/lib/capture";
 import { knownConcepts } from "@/lib/concepts";
-import { categories, customTags, timeZone, transactions } from "@/lib/data";
+import { categories, customRules, customTags, timeZone, transactions } from "@/lib/data";
 import { todayIn } from "@/lib/format";
 import { generate } from "@/lib/gemini";
 import { allTags } from "@/lib/tags";
@@ -46,7 +46,7 @@ const jsonSchema = (tags: string[]) => ({
 
 export const POST = handler(async (req) => {
   const data = await body(req, input);
-  const [cats, txs, extra] = await Promise.all([categories(), transactions(), customTags()]);
+  const [cats, txs, extra, rules] = await Promise.all([categories(), transactions(), customTags(), customRules()]);
   const tags = allTags({ tags: extra }, txs);
   const known = knownConcepts(txs);
   const today = todayIn(timeZone());
@@ -94,6 +94,6 @@ REGLAS
   return {
     transcript: data.kind === "texto" ? data.text : parsed.transcript,
     receiptTotal: parsed.receiptTotal != null ? Math.round(parsed.receiptTotal * 100) : null,
-    items: toDrafts(parsed.items, { today, categories: cats, known, transactions: txs, tags }),
+    items: toDrafts(parsed.items, { today, categories: cats, known, transactions: txs, tags, rules }),
   };
 });

@@ -3,13 +3,15 @@
 import { z } from "zod";
 import { conceptKey } from "./concepts";
 import { isDate } from "./format";
+import { configPlanItem } from "./config";
 import { allTags, normalizeTag } from "./tags";
 import type { Category, Tag, Tx } from "./types";
 
 export const MAX_CHANGES = 500;
 
 export const planSchema = z.object({
-  action: z.enum(["update", "delete", "none"]),
+  action: z.enum(["update", "delete", "none", "config"]),
+  config: z.array(configPlanItem).max(12).default([]),
   message: z.string().default(""),
   filter: z.object({
     conceptContains: z.array(z.string()).default([]),
@@ -61,7 +63,7 @@ function matchesTerm(tx: Tx, term: string) {
 }
 
 export function resolveCommand(plan: Plan, state: { categories: Category[]; transactions: Tx[]; tags?: string[] }): Resolved {
-  if (plan.action === "none") return { ok: false, message: plan.message || "No entendí qué cambio quieres hacer." };
+  if (plan.action === "none" || plan.action === "config") return { ok: false, message: plan.message || "No entendí qué cambio quieres hacer." };
   const f = plan.filter;
   const byName = (name: string) => state.categories.filter((c) => plain(c.name) === plain(name));
   const catName = new Map(state.categories.map((c) => [c.id, c.name]));

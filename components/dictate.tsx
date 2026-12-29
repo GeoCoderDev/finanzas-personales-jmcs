@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Loader2, Mic, Square } from "lucide-react";
+import { Loader2, Mic, Square, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toWav } from "@/components/media";
 import { api, useStore } from "@/components/store";
@@ -63,6 +63,9 @@ export function DictateButton({ onText, disabled, className }: { onText: (text: 
   return (
     <div className={cn("flex items-center gap-2", className)}>
       {recording && <Waveform stream={stream} className="h-6 w-16 text-bad" />}
+      {recording && (
+        <Button type="button" size="icon" variant="outline" onClick={() => stop(true)} aria-label="Cancelar dictado" title="Cancelar (se descarta)"><X /></Button>
+      )}
       <Button type="button" size="icon" variant={recording ? "destructive" : "outline"} disabled={disabled || busy} onClick={toggle}
         className={cn("shrink-0", recording && "animate-pulse")} aria-label={recording ? "Detener dictado" : "Dictar con el micrófono"} title={recording ? `Grabando… ${seconds}s` : "Dictar"}>
         {busy ? <Loader2 className="animate-spin" /> : recording ? <Square className="fill-current" /> : <Mic />}

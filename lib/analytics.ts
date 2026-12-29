@@ -1,5 +1,6 @@
 import { addMonths, daysInMonth, money } from "./format";
 import { conceptKey } from "./concepts";
+import { categoryBudget, limitRows } from "./limits";
 import type { AppState, Category, Tx } from "./types";
 
 export const sum = (rows: { amount: number }[]) => rows.reduce((s, r) => s + r.amount, 0);
@@ -207,9 +208,11 @@ export function projection(s: AppState, ym: string) {
 
 export function budgetStatus(s: AppState, ym: string) {
   const month = inMonth(s.transactions, ym);
-  return s.categories.filter((c) => c.type === "egreso" && c.budget && !c.archived).map((c) => {
+  return s.categories.filter((c) => c.type === "egreso" && !c.archived).flatMap((c) => {
+    const budget = categoryBudget(s, c, ym); // tope del mes si lo hay; si no, el límite fijo de la categoría
+    if (!budget) return [];
     const spent = sum(month.filter((t) => t.categoryId === c.id));
-    return { id: c.id, name: c.name, budget: c.budget!, spent, ratio: spent / c.budget! };
+    return [{ id: c.id, name: c.name, budget, spent, ratio: spent / budget }];
   }).sort((a, b) => b.ratio - a.ratio);
 }
 
@@ -226,6 +229,13 @@ export function insights(s: AppState, ym: string): Insight[] {
     if (s.categories.find((c) => c.id === b.id)?.isSavings) continue;
     if (b.ratio > 1) out.push({ level: "alerta", title: `Te pasaste en ${b.name}`, detail: `${money(b.spent)} de ${money(b.budget)} (${money(b.spent - b.budget)} de más).` });
     else if (b.ratio >= 0.8) out.push({ level: "aviso", title: `${b.name} está al ${Math.round(b.ratio * 100)}%`, detail: `Te quedan ${money(b.budget - b.spent)}.` });
+  }
+
+  // Topes por etiqueta o concepto (los de categoría ya salen arriba)
+  for (const l of limitRows(s, ym).filter((r) => r.scope !== "categoria")) {
+    const what = l.scope === "etiqueta" ? `etiqueta «${l.label}»` : `«${l.label}»`;
+    if (l.ratio > 1) out.push({ level: "alerta", title: `Te pasaste en ${what}`, detail: `${money(l.spent)} de ${money(l.amount)} (${money(l.spent - l.amount)} de más).` });
+    else if (l.ratio >= 0.8) out.push({ level: "aviso", title: `${what} está al ${Math.round(l.ratio * 100)}%`, detail: `Te quedan ${money(l.amount - l.spent)} de tu tope.` });
   }
 
   // Comparación con los mismos días de hasta 3 meses anteriores

@@ -1,6 +1,7 @@
 "use client";
 import { useMemo } from "react";
 import { knownConcepts, matchConcept } from "@/lib/concepts";
+import { applyRules } from "@/lib/rules";
 import { toCents } from "@/lib/format";
 import { TagPicker } from "@/components/tag-picker";
 import type { Tag, TxType } from "@/lib/types";
@@ -26,12 +27,18 @@ export function EntryFields({ value, onChange }: { value: Form; onChange: (f: Fo
   const set = (patch: Partial<Form>) => onChange({ ...value, ...patch });
   const categories = state.categories.filter((c) => c.type === value.type && (!c.archived || c.id === value.categoryId));
 
+  /** Reglas automáticas: al fijar el concepto se aplican (categoría, etiqueta, nombre). */
+  function ruled(f: Form): Form {
+    const r = applyRules(state.settings.rules, { type: f.type, categoryId: f.categoryId, concept: f.concept, tag: f.tag }, state.categories);
+    return r.applied.length ? { ...f, ...r.item } : f;
+  }
+
   function blurConcept() {
     const exact = known.find((k) => k.type === value.type && k.concept.toLowerCase() === value.concept.trim().toLowerCase());
     const match = exact ?? matchConcept(value.concept, value.type, value.categoryId || null, known);
-    if (!match) return;
+    if (!match) return onChange(ruled(value));
     const sure = exact || ("score" in match && match.score === 1);
-    if (sure) set({ concept: match.concept, categoryId: value.categoryId || match.categoryId });
+    onChange(ruled(sure ? { ...value, concept: match.concept, categoryId: value.categoryId || match.categoryId } : value));
   }
 
   return (
@@ -43,7 +50,7 @@ export function EntryFields({ value, onChange }: { value: Form; onChange: (f: Fo
       <Field label="Concepto">
         <ConceptCombobox known={ofType} value={value.concept} placeholder="Ej. Almuerzo, Netflix…" required
           onChange={(concept) => set({ concept })} onCommit={blurConcept}
-          onPick={(k) => set({ concept: k.concept, categoryId: k.categoryId })} />
+          onPick={(k) => onChange(ruled({ ...value, concept: k.concept, categoryId: k.categoryId }))} />
       </Field>
       <Field label="Categoría">
         <Pick label="Categoría" value={value.categoryId} onChange={(categoryId) => set({ categoryId })} placeholder="Elegir…" options={categories.map((c) => ({ value: c.id, label: c.name }))} />

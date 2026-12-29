@@ -16,7 +16,15 @@ export interface Contribution { id: number; goalId: number; date: string; amount
 export interface Recurring { id: number; concept: string; categoryId: number; amount: number; day: number }
 export interface Widget { id: string; visible: boolean; wide: boolean }
 /** caps: tope máximo de egresos por mes ("AAAA-MM" -> céntimos). Rige desde ese mes hasta que otro lo cambie; 0 = sin tope. */
-export interface Settings { initialBalance: number; smallExpense: number; dashboard: Widget[]; caps?: Record<string, number>; tags?: string[]; tagColors?: Record<string, number> }
+export interface Settings { initialBalance: number; smallExpense: number; dashboard: Widget[]; caps?: Record<string, number>; tags?: string[]; tagColors?: Record<string, number>;
+  /** Topes por etiqueta, categoría o concepto: clave "ámbito:destino" -> { "AAAA-MM": céntimos }. Rige desde ese mes hasta que otro lo cambie; 0 = sin tope. */
+  limits?: Record<string, Record<string, number>>;
+  rules?: Rule[];
+}
+export const LIMIT_SCOPES = ["etiqueta", "categoria", "concepto"] as const;
+export type LimitScope = (typeof LIMIT_SCOPES)[number];
+/** Regla automática: si el concepto contiene `match`, se le pone categoría, etiqueta y/o nombre de concepto. */
+export interface Rule { id: string; match: string; categoryId?: number; tag?: string; concept?: string; enabled: boolean }
 export interface AppState {
   today: string;
   aiEnabled: boolean;
