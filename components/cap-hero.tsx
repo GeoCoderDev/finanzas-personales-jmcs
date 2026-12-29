@@ -1,5 +1,5 @@
 "use client";
-import { ShieldCheck, Target } from "lucide-react";
+import { HeartHandshake, ShieldCheck, Target } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Meter } from "@/components/charts";
@@ -39,7 +39,7 @@ export function CapHero({ state, onDefine }: { state: AppState; onDefine: () => 
             <div className="text-xl font-semibold leading-tight sm:text-2xl">{title}</div>
             <p className="mt-1 text-sm text-muted-foreground">{detail}</p>
           </div>
-          <Button variant="outline" className="shrink-0" onClick={() => openAssistant("puedo")}><ShieldCheck /> Antes de gastar</Button>
+          <div className="flex shrink-0 gap-2"><Button variant="outline" onClick={() => openAssistant("puedo")}><ShieldCheck /> Antes de gastar</Button><Button variant="outline" onClick={() => openAssistant("consejo")}><HeartHandshake /> Aconséjame</Button></div>
         </div>
         <div className="grid gap-1">
           <Meter value={d.ratio} tone={over ? "bad" : tone === "good" ? "good" : "warn"} />

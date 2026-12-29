@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Check, Copy, Gauge, Loader2, MessageCircle, NotebookPen, Search, Send, ShieldCheck, Sparkles, Tags, Trash2, Wand2, X, type LucideIcon } from "lucide-react";
+import { Check, Copy, Gauge, HeartHandshake, Loader2, MessageCircle, Mic, NotebookPen, Paperclip, Search, Send, ShieldCheck, Sparkles, Square, Tags, Trash2, Wand2, X, type LucideIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,17 +13,22 @@ import { OPEN_ASSISTANT_EVENT, sendPrefill } from "@/lib/prefill";
 import type { Preview } from "@/lib/command";
 import type { AppState } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { prepareReceipt, toWav } from "./media";
 import { api, useStore } from "./store";
 
 interface Suggestion { concept: string; categoryId: number; category: string; isNew: boolean; count: number; lastAmount: number; reason: string; source: "ia" | "local" }
-interface Msg { id: number; role: "user" | "bot"; text?: string; suggestions?: Suggestion[]; pending?: boolean; plan?: Preview; planState?: "open" | "working" | "done" | "cancelled" }
-type Mode = "concepto" | "llevo" | "libre" | "ordenes" | "puedo";
+interface Msg { id: number; role: "user" | "bot"; text?: string; suggestions?: Suggestion[]; pending?: boolean; image?: string; plan?: Preview; planState?: "open" | "working" | "done" | "cancelled" }
+type Mode = "concepto" | "llevo" | "libre" | "ordenes" | "puedo" | "consejo";
+/** Modos de IA que aceptan voz e imágenes. */
+const RICH: Mode[] = ["consejo", "libre"];
+const MAX_VOICE = 60;
 interface BeforeRow { id: number; date: string; type: "ingreso" | "egreso"; categoryId: number; concept: string; amount: number; note: string; tag: string; source: string; batchId: string | null }
 
 const MODES: Record<Mode, { label: string; icon: LucideIcon; placeholder: string; intro: string; needsAi?: boolean }> = {
   concepto: { label: "¿Qué concepto uso?", icon: Tags, placeholder: "Ej. pan francés, salchichas…", intro: "Dime qué compraste y te digo con cuál de tus conceptos registrarlo. Puedes seguir escribiendo uno tras otro." },
   llevo: { label: "¿Cuánto llevo en…?", icon: Search, placeholder: "Un concepto o categoría. Ej. Pan, Comida", intro: "Escribe un concepto o categoría y te digo cuánto llevas este mes." },
   puedo: { label: "¿Puedo gastar?", icon: ShieldCheck, placeholder: "Monto y qué es. Ej. 35 pizza", intro: "Antes de gastar, dime cuánto y en qué (ej. “35 pizza”) y te digo cómo afecta tu tope del mes y de hoy." },
+  consejo: { label: "Aconséjame", icon: HeartHandshake, placeholder: "¿Qué quieres comprar? Escribe, habla o adjunta una foto", intro: "Cuéntame qué quieres gastar: escríbelo, háblame con el micrófono o adjunta una foto (producto, precio, menú, captura…). Te aconsejo con tu tope y tu historial; no registro nada.", needsAi: true },
   ordenes: { label: "Modificar", icon: Wand2, placeholder: "Ej. pasa todo lo de pichanga a Deportes", intro: "Dime qué cambiar y te muestro cuáles movimientos tocaría. Nada se modifica hasta que tú confirmes, y después puedes deshacerlo.", needsAi: true },
   libre: { label: "Pregunta libre", icon: Sparkles, placeholder: "Pregunta lo que quieras sobre tus finanzas", intro: "Pregúntame sobre tus gastos, ahorros o presupuestos.", needsAi: true },
 };
@@ -149,6 +154,13 @@ export function Assistant() {
   const id = useRef(0);
   const end = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [attached, setAttached] = useState<{ file: File; url: string } | null>(null);
+  const [seconds, setSeconds] = useState<number | null>(null);
+  const recorder = useRef<MediaRecorder | null>(null);
+  const timer = useRef<ReturnType<typeof setInterval>>(undefined);
+  const discard = useRef(false);
+  const submitRef = useRef<(raw?: string, audio?: string) => unknown>(() => undefined);
 
   const add = useCallback((m: Omit<Msg, "id">) => { const n = ++id.current; setMsgs((list) => [...list, { ...m, id: n }]); return n; }, []);
   const patch = useCallback((n: number, m: Partial<Msg>) => setMsgs((list) => list.map((x) => (x.id === n ? { ...x, ...m } : x))), []);
@@ -183,11 +195,54 @@ export function Assistant() {
 
   const instant = (title: string, text: string) => { add({ role: "user", text: title }); add({ role: "bot", text }); };
 
-  async function submit(raw = input) {
+  const cancelRecording = useCallback(() => {
+    clearInterval(timer.current); setSeconds(null);
+    const r = recorder.current;
+    if (r && r.state !== "inactive") { discard.current = true; r.stop(); }
+  }, []);
+  useEffect(() => { if (!open) cancelRecording(); }, [open, cancelRecording]);
+  useEffect(() => cancelRecording, [cancelRecording]);
+
+  function attach(file?: File) {
+    if (!file) return;
+    setAttached((a) => { if (a) URL.revokeObjectURL(a.url); return { file, url: URL.createObjectURL(file) }; });
+    setTimeout(() => field.current?.focus(), 0);
+  }
+  const detach = () => setAttached((a) => { if (a) URL.revokeObjectURL(a.url); return null; });
+
+  async function toggleMic() {
+    if (recorder.current?.state === "recording") { clearInterval(timer.current); setSeconds(null); recorder.current.stop(); return; }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const rec = new MediaRecorder(stream);
+      const chunks: Blob[] = [];
+      discard.current = false;
+      rec.ondataavailable = (e) => chunks.push(e.data);
+      rec.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        if (discard.current || !chunks.length) return;
+        try { const wav = await toWav(new Blob(chunks, { type: rec.mimeType })); submitRef.current(undefined, wav); }
+        catch { add({ role: "bot", text: "No pude procesar el audio. Intenta de nuevo o escríbelo." }); }
+      };
+      recorder.current = rec;
+      rec.start();
+      let n = 0;
+      setSeconds(0);
+      timer.current = setInterval(() => { setSeconds(++n); if (n >= MAX_VOICE && rec.state === "recording") { clearInterval(timer.current); setSeconds(null); rec.stop(); } }, 1000);
+    } catch {
+      add({ role: "bot", text: "No pude usar el micrófono. Da permiso en el navegador (requiere HTTPS o localhost)." });
+    }
+  }
+
+  async function submit(raw = input, audio?: string) {
     const text = raw.trim();
-    if (!text || busy) return;
+    const rich = RICH.includes(mode);
+    const image = rich ? attached : null;
+    if ((!text && !audio && !image) || busy) return;
+    if (!rich && !text) return;
     setInput("");
-    add({ role: "user", text });
+    const userId = add({ role: "user", text: audio ? (text ? `🎤 ${text}` : "🎤 Nota de voz…") : text || undefined, image: image?.url });
+    if (image) setAttached(null); // la URL de la vista previa se queda en el mensaje
     if (mode === "llevo") return void add({ role: "bot", text: howMuch(state, text) });
     if (mode === "puedo") return void add({ role: "bot", text: canISpend(state, text) });
 
@@ -204,7 +259,11 @@ export function Assistant() {
           : { pending: false, text: `No encontré un concepto parecido a «${text}». Regístralo con el nombre que prefieras.` });
       } else {
         const history = msgs.filter((m) => m.text && !m.pending).slice(-6).map((m) => ({ role: m.role, text: m.text! }));
-        const r = await api<{ answer: string }>("/api/ai/assistant", "POST", { question: text, history });
+        const pic = image ? await prepareReceipt(image.file) : undefined;
+        const r = await api<{ answer: string; transcript?: string }>("/api/ai/assistant", "POST", {
+          question: text, history, advisor: mode === "consejo", audio, image: pic,
+        });
+        if (r.transcript) patch(userId, { text: `🎤 ${r.transcript}` });
         patch(pending, { pending: false, text: r.answer });
       }
     } catch (e) {
@@ -213,6 +272,8 @@ export function Assistant() {
       setBusy(false);
     }
   }
+
+  submitRef.current = submit; // el audio termina después: se envía con lo último escrito o adjuntado
 
   function use(s: Suggestion) {
     sendPrefill({ concept: s.concept, categoryId: s.categoryId, type: "egreso" });
@@ -269,6 +330,9 @@ export function Assistant() {
                 <button type="button" onClick={() => pick("concepto")} className="flex items-start gap-3 rounded-xl border p-3 text-left transition-colors hover:bg-accent">
                   <Tags className="mt-0.5 size-4 shrink-0 text-primary" /><span className="text-sm"><b className="font-medium">¿Qué concepto uso?</b><br /><span className="text-muted-foreground">“pan francés” → Pan, “salchichas” → Hot dog. Usa los conceptos que ya tienes.</span></span>
                 </button>
+                <button type="button" onClick={() => pick("consejo")} className="flex items-start gap-3 rounded-xl border p-3 text-left transition-colors hover:bg-accent">
+                  <HeartHandshake className="mt-0.5 size-4 shrink-0 text-primary" /><span className="text-sm"><b className="font-medium">Aconséjame</b><br /><span className="text-muted-foreground">Cuéntame, háblame o muéstrame una foto de lo que quieres comprar y te digo si te conviene.</span></span>
+                </button>
                 <button type="button" onClick={() => pick("puedo")} className="flex items-start gap-3 rounded-xl border p-3 text-left transition-colors hover:bg-accent">
                   <ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary" /><span className="text-sm"><b className="font-medium">¿Puedo gastar…?</b><br /><span className="text-muted-foreground">Antes de comprar: cómo afecta ese gasto a tu tope de hoy y del mes.</span></span>
                 </button>
@@ -292,6 +356,7 @@ export function Assistant() {
               <div key={m.id} className={cn("flex", m.role === "user" && "justify-end")}>
                 <div className={cn("grid max-w-[92%] gap-2 text-sm", m.role === "user" ? "rounded-2xl rounded-br-sm bg-primary px-3 py-2 text-primary-foreground" : "w-full")}>
                   {m.pending && <div className="flex w-fit items-center gap-2 rounded-2xl rounded-bl-sm bg-muted px-3 py-2 text-muted-foreground" role="status"><Loader2 className="size-3.5 animate-spin" /> Pensando…</div>}
+                  {m.image && /* eslint-disable-next-line @next/next/no-img-element */ <img src={m.image} alt="Imagen adjunta" className="max-h-40 w-auto rounded-lg object-cover" />}
                   {m.text && <p className={cn("whitespace-pre-wrap", m.role === "bot" && "w-fit max-w-full rounded-2xl rounded-bl-sm bg-muted px-3 py-2")}>{m.text}</p>}
                   {m.plan && <PlanCard m={m} onApply={() => apply(m)} onCancel={() => patch(m.id, { planState: "cancelled" })} />}
                   {m.suggestions?.map((s, i) => <SuggestionCard key={s.concept} s={s} best={i === 0} onUse={() => use(s)} />)}
@@ -306,15 +371,33 @@ export function Assistant() {
               {(Object.keys(MODES) as Mode[]).map((m) => {
                 const Icon = MODES[m].icon;
                 return (
-                  <Button key={m} type="button" size="sm" variant={mode === m ? "secondary" : "outline"} className={cn("h-7 shrink-0 gap-1 rounded-full px-2.5 text-xs", mode === m && "ring-1 ring-primary/40")} onClick={() => pick(m)}>
+                  <Button key={m} type="button" size="sm" variant={mode === m ? "secondary" : "outline"} className={cn("h-7 shrink-0 gap-1 rounded-full px-2.5 text-xs", mode === m && "ring-1 ring-primary/40")} disabled={seconds !== null} onClick={() => pick(m)}>
                     <Icon className="size-3" /> {MODES[m].label}
                   </Button>
                 );
               })}
             </div>
+            {RICH.includes(mode) && attached && (
+              <div className="flex items-center gap-2 rounded-lg border bg-muted/40 p-1.5 text-xs">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={attached.url} alt="" className="size-10 rounded object-cover" />
+                <span className="min-w-0 flex-1 truncate">{attached.file.name}</span>
+                <Button type="button" variant="ghost" size="icon" className="size-7" onClick={detach} aria-label="Quitar imagen"><X /></Button>
+              </div>
+            )}
             <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-              <Input ref={field} value={input} maxLength={600} onChange={(e) => setInput(e.target.value)} placeholder={Active.placeholder} aria-label="Mensaje al asistente" disabled={busy} />
-              <Button size="icon" disabled={busy || !input.trim()} aria-label="Enviar"><Send /></Button>
+              {RICH.includes(mode) && state.aiEnabled && (
+                <>
+                  <input ref={fileInput} type="file" accept="image/*" hidden onChange={(e) => { attach(e.target.files?.[0]); e.target.value = ""; }} />
+                  <Button type="button" variant="outline" size="icon" disabled={busy || seconds !== null} onClick={() => fileInput.current?.click()} aria-label="Adjuntar imagen"><Paperclip /></Button>
+                </>
+              )}
+              <Input ref={field} value={seconds !== null ? `Grabando… ${seconds}s` : input} maxLength={600} onChange={(e) => setInput(e.target.value)} placeholder={Active.placeholder} aria-label="Mensaje al asistente" disabled={busy || seconds !== null} />
+              {RICH.includes(mode) && state.aiEnabled && (
+                <Button type="button" size="icon" variant={seconds !== null ? "destructive" : "outline"} disabled={busy} onClick={toggleMic} className={cn(seconds !== null && "animate-pulse")}
+                  aria-label={seconds !== null ? "Detener y enviar nota de voz" : "Hablar"}>{seconds !== null ? <Square className="fill-current" /> : <Mic />}</Button>
+              )}
+              <Button size="icon" disabled={busy || seconds !== null || (!input.trim() && !(RICH.includes(mode) && attached))} aria-label="Enviar"><Send /></Button>
             </form>
           </footer>
         </section>
