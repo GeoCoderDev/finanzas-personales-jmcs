@@ -2,14 +2,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Check, Copy, Gauge, Loader2, MessageCircle, NotebookPen, Search, Send, Sparkles, Tags, Trash2, Wand2, X, type LucideIcon } from "lucide-react";
+import { Check, Copy, Gauge, Loader2, MessageCircle, NotebookPen, Search, Send, ShieldCheck, Sparkles, Tags, Trash2, Wand2, X, type LucideIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import * as A from "@/lib/analytics";
 import { conceptKey, tokens } from "@/lib/concepts";
-import { addMonths, money } from "@/lib/format";
-import { sendPrefill } from "@/lib/prefill";
+import { addMonths, money, toCents } from "@/lib/format";
+import { OPEN_ASSISTANT_EVENT, sendPrefill } from "@/lib/prefill";
 import type { Preview } from "@/lib/command";
 import type { AppState } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -17,12 +17,13 @@ import { api, useStore } from "./store";
 
 interface Suggestion { concept: string; categoryId: number; category: string; isNew: boolean; count: number; lastAmount: number; reason: string; source: "ia" | "local" }
 interface Msg { id: number; role: "user" | "bot"; text?: string; suggestions?: Suggestion[]; pending?: boolean; plan?: Preview; planState?: "open" | "working" | "done" | "cancelled" }
-type Mode = "concepto" | "llevo" | "libre" | "ordenes";
+type Mode = "concepto" | "llevo" | "libre" | "ordenes" | "puedo";
 interface BeforeRow { id: number; date: string; type: "ingreso" | "egreso"; categoryId: number; concept: string; amount: number; note: string; tag: string; source: string; batchId: string | null }
 
 const MODES: Record<Mode, { label: string; icon: LucideIcon; placeholder: string; intro: string; needsAi?: boolean }> = {
   concepto: { label: "¿Qué concepto uso?", icon: Tags, placeholder: "Ej. pan francés, salchichas…", intro: "Dime qué compraste y te digo con cuál de tus conceptos registrarlo. Puedes seguir escribiendo uno tras otro." },
   llevo: { label: "¿Cuánto llevo en…?", icon: Search, placeholder: "Un concepto o categoría. Ej. Pan, Comida", intro: "Escribe un concepto o categoría y te digo cuánto llevas este mes." },
+  puedo: { label: "¿Puedo gastar?", icon: ShieldCheck, placeholder: "Monto y qué es. Ej. 35 pizza", intro: "Antes de gastar, dime cuánto y en qué (ej. “35 pizza”) y te digo cómo afecta tu tope del mes y de hoy." },
   ordenes: { label: "Modificar", icon: Wand2, placeholder: "Ej. pasa todo lo de pichanga a Deportes", intro: "Dime qué cambiar y te muestro cuáles movimientos tocaría. Nada se modifica hasta que tú confirmes, y después puedes deshacerlo.", needsAi: true },
   libre: { label: "Pregunta libre", icon: Sparkles, placeholder: "Pregunta lo que quieras sobre tus finanzas", intro: "Pregúntame sobre tus gastos, ahorros o presupuestos.", needsAi: true },
 };
@@ -44,6 +45,27 @@ function howMuch(state: AppState, text: string) {
   if (now.length > 1) lines.push(`Promedio por compra: ${money(Math.round(total / now.length))}.`);
   const last = [...all].sort((a, b) => b.date.localeCompare(a.date))[0];
   lines.push(`Última compra: ${last.concept} ${money(last.amount)} (${last.date.slice(8, 10)}/${last.date.slice(5, 7)}).`);
+  return lines.join("\n");
+}
+
+/** «¿Puedo gastar…?»: respuesta local, sin IA. Un freno para pensarlo antes de gastar. */
+function canISpend(state: AppState, text: string) {
+  const m = text.match(/\d+(?:[.,]\d{1,2})?/);
+  if (!m) return "Dime el monto, por ejemplo: “35 pizza”.";
+  const amount = toCents(m[0].replace(",", "."));
+  if (amount <= 0) return "Dime un monto mayor a cero.";
+  const what = text.replace(m[0], "").replace(/\b(s\/|soles?)\b/gi, "").trim();
+  const r = A.canSpend(state, amount);
+  if (!r) return "Aún no tienes tope definido. Defínelo en el inicio (tarjeta «Definir tope») y te diré cómo te afecta cada gasto.";
+  const lines: string[] = [];
+  lines.push(r.overMonth ? `🔴 Con ${money(amount)} te pasarías del tope por ${money(-r.leftAfter)}.` : r.overToday ? `🟡 Es más de lo que te toca hoy (${money(Math.max(r.todayLeft, 0))}), pero aún entra en el mes.` : `🟢 Entra en tu presupuesto de hoy (${money(r.todayLeft)}).`);
+  if (!r.overMonth) lines.push(`Después te quedarían ${money(r.leftAfter)} de tu tope${r.perDayAfter != null ? ` (≈ ${money(r.perDayAfter)} al día el resto del mes)` : ""}.`);
+  const key = conceptKey(what);
+  if (key) {
+    const past = A.expenses(state).filter((t) => conceptKey(t.concept).includes(key));
+    if (past.length) lines.push(`Ya gastaste en «${what}» ${past.length} ${past.length === 1 ? "vez" : "veces"}: en total ${money(A.sum(past))}.`);
+  }
+  lines.push(r.overMonth || r.overToday ? "¿De verdad lo necesitas hoy? Puedes dejarlo para otro día o buscar una opción más barata." : "Si no es necesario, cada sol que no gastas te acerca a tu meta.");
   return lines.join("\n");
 }
 
@@ -140,6 +162,16 @@ export function Assistant() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+  // El botón «Antes de gastar» del inicio abre el chat directo en este modo.
+  useEffect(() => {
+    const onOpen = (e: Event) => {
+      const m = (e as CustomEvent<{ mode?: Mode }>).detail?.mode;
+      setOpen(true);
+      if (m && m in MODES) { setMode(m); setMsgs((list) => (list.length ? list : [{ id: ++id.current, role: "bot", text: MODES[m].intro }])); }
+    };
+    window.addEventListener(OPEN_ASSISTANT_EVENT, onOpen);
+    return () => window.removeEventListener(OPEN_ASSISTANT_EVENT, onOpen);
+  }, []);
   useEffect(() => { if (open) setTimeout(() => field.current?.focus(), 50); }, [open, mode]);
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [msgs, open]);
 
@@ -157,6 +189,7 @@ export function Assistant() {
     setInput("");
     add({ role: "user", text });
     if (mode === "llevo") return void add({ role: "bot", text: howMuch(state, text) });
+    if (mode === "puedo") return void add({ role: "bot", text: canISpend(state, text) });
 
     setBusy(true);
     const pending = add({ role: "bot", pending: true });
@@ -235,6 +268,9 @@ export function Assistant() {
                 <p className="text-sm text-muted-foreground">Atajos para resolver dudas mientras registras:</p>
                 <button type="button" onClick={() => pick("concepto")} className="flex items-start gap-3 rounded-xl border p-3 text-left transition-colors hover:bg-accent">
                   <Tags className="mt-0.5 size-4 shrink-0 text-primary" /><span className="text-sm"><b className="font-medium">¿Qué concepto uso?</b><br /><span className="text-muted-foreground">“pan francés” → Pan, “salchichas” → Hot dog. Usa los conceptos que ya tienes.</span></span>
+                </button>
+                <button type="button" onClick={() => pick("puedo")} className="flex items-start gap-3 rounded-xl border p-3 text-left transition-colors hover:bg-accent">
+                  <ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary" /><span className="text-sm"><b className="font-medium">¿Puedo gastar…?</b><br /><span className="text-muted-foreground">Antes de comprar: cómo afecta ese gasto a tu tope de hoy y del mes.</span></span>
                 </button>
                 <button type="button" onClick={() => pick("llevo")} className="flex items-start gap-3 rounded-xl border p-3 text-left transition-colors hover:bg-accent">
                   <Search className="mt-0.5 size-4 shrink-0 text-primary" /><span className="text-sm"><b className="font-medium">¿Cuánto llevo en…?</b><br /><span className="text-muted-foreground">Total del mes de un concepto o categoría, al instante.</span></span>

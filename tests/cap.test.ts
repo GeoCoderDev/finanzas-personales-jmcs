@@ -37,3 +37,23 @@ describe("tope mensual", () => {
     expect(capStatus(base({ "2026-10": 100000 }), "2026-10")!.perDay).toBeNull();
   });
 });
+
+import { canSpend, dailyAllowance } from "@/lib/analytics";
+describe("presupuesto del día", () => {
+  const s = base({ "2026-12": 240000 }, [tx("2026-12-05", 100000), tx("2026-12-20", 3000)]); // hoy = 20
+  it("reparte lo que queda sin contar hoy entre los días restantes", () => {
+    const d = dailyAllowance(s)!;
+    expect(d.todaySpent).toBe(3000);
+    expect(d.allowance).toBe(Math.floor((140000 - 3000 + 3000) / 12));
+    expect(d.todayLeft).toBe(d.allowance - 3000);
+  });
+  it("avisa si un gasto pasa el día o el mes", () => {
+    expect(canSpend(s, 1000)).toMatchObject({ overToday: false, overMonth: false });
+    expect(canSpend(s, 20000)).toMatchObject({ overToday: true, overMonth: false });
+    expect(canSpend(s, 200000)).toMatchObject({ overMonth: true });
+  });
+  it("sin tope no hay respuesta", () => {
+    expect(canSpend(base({}), 1000)).toBeNull();
+    expect(dailyAllowance(base(undefined))).toBeNull();
+  });
+});

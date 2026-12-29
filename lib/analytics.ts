@@ -125,6 +125,25 @@ export function capStatus(s: AppState, ym: string) {
   return { cap: c.cap, since: c.since, spent, left, ratio: spent / c.cap, daysLeft, perDay: current && left > 0 && daysLeft > 0 ? Math.floor(left / daysLeft) : null };
 }
 
+/** Presupuesto del día: lo que queda del tope sin contar hoy, repartido entre los días que faltan (hoy incluido). */
+export function dailyAllowance(s: AppState) {
+  const ym = s.today.slice(0, 7), c = capStatus(s, ym);
+  if (!c) return null;
+  const todaySpent = sum(expenses(s).filter((t) => t.date === s.today));
+  const day = Number(s.today.slice(8)), dim = daysInMonth(ym);
+  const allowance = Math.max(0, Math.floor((c.left + todaySpent) / c.daysLeft));
+  return { ...c, todaySpent, allowance, todayLeft: allowance - todaySpent, elapsed: day / dim };
+}
+
+/** «¿Puedo gastar esto?»: efecto de un gasto sobre el tope del mes y sobre el día. */
+export function canSpend(s: AppState, amount: number) {
+  const d = dailyAllowance(s);
+  if (!d) return null;
+  const leftAfter = d.left - amount;
+  const daysAfter = Math.max(d.daysLeft - 1, 0); // si hoy ya gastaste esto, el resto se reparte entre los demás días
+  return { ...d, leftAfter, overToday: amount > d.todayLeft, overMonth: leftAfter < 0, perDayAfter: leftAfter > 0 && daysAfter > 0 ? Math.floor(leftAfter / daysAfter) : null };
+}
+
 /** Proyección de gasto al cierre: pagos fijos pendientes + ritmo del gasto variable. */
 export function projection(s: AppState, ym: string) {
   if (ym !== s.today.slice(0, 7)) return null;

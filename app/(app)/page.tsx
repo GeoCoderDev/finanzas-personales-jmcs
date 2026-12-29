@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Meter } from "@/components/charts";
+import { CapHero } from "@/components/cap-hero";
 import { Field } from "@/components/field";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
@@ -51,6 +52,8 @@ export default function Dashboard() {
         <Button variant="outline" onClick={() => setDraft(widgets)}><SlidersHorizontal /> <span className="hidden sm:inline">Elegir gráficos</span></Button>
         <Button asChild><Link href="/registrar"><Plus /> Registrar</Link></Button>
       </PageHeader>
+
+      {isCurrent && <CapHero state={state} onDefine={() => { setCapText(""); setCapOpen(true); }} />}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <Stat label="Saldo total" icon={<Wallet className="size-4" />} tone={balance.total < 0 ? "bad" : undefined} value={money(balance.total)} hint={`A fin de ${monthLabel(month)}`} />
