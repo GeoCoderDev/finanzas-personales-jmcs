@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { ArrowRight, LogOut, Plus, X } from "lucide-react";
+import { ArrowRight, LogOut, Plus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -8,11 +8,11 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
 import { Field } from "@/components/field";
+import { TagsManager } from "@/components/tags-manager";
 import { PageHeader } from "@/components/page";
 import { Pick } from "@/components/pick";
 import { api, useStore } from "@/components/store";
 import { knownConcepts, similarity } from "@/lib/concepts";
-import { normalizeTag, tagLabel, validTag } from "@/lib/tags";
 import * as A from "@/lib/analytics";
 import { money, toCents } from "@/lib/format";
 import type { Category, TxType } from "@/lib/types";
@@ -41,7 +41,6 @@ export default function Ajustes() {
   const pairs = known.flatMap((a, i) => known.slice(i + 1).filter((b) => a.type === b.type && similarity(b.concept, a.concept) >= 0.8).map((b) => ({ keep: a, drop: b }))).slice(0, 8);
   const rename = (type: TxType, from: string, to: string) => run(() => api("/api/concepts", "PUT", { type, from: [from], to }), `"${from}" ahora es "${to}"`);
 
-  const [newTag, setNewTag] = useState("");
   const types = [{ value: "egreso" as TxType, label: "Egreso" }, { value: "ingreso" as TxType, label: "Ingreso" }];
   return (
     <div className="grid gap-6">
@@ -101,26 +100,8 @@ export default function Ajustes() {
         </Card>
 
         <Card>
-          <CardHeader><CardTitle className="text-base">Etiquetas</CardTitle><CardDescription>Además de las base, crea las tuyas (ej. “regalo”, “salida”). También las puedes crear al registrar.</CardDescription></CardHeader>
-          <CardContent className="grid gap-4">
-            <div className="flex flex-wrap gap-2">
-              {["planificado", "impulsivo", "imprevisto", "emergencia"].map((t) => <Badge key={t} variant="secondary" className="font-normal">{tagLabel(t)}</Badge>)}
-              {(state.settings.tags ?? []).map((t) => {
-                const used = state.transactions.filter((x) => x.tag === t).length;
-                return (
-                  <Badge key={t} variant="outline" className="gap-1 pr-1 font-normal">
-                    {tagLabel(t)}{used > 0 && <span className="text-muted-foreground">· {used}</span>}
-                    <button type="button" disabled={used > 0} aria-label={`Quitar etiqueta ${t}`} title={used > 0 ? "En uso: cambia esos movimientos primero" : "Quitar"}
-                      className="rounded-full p-0.5 hover:bg-muted disabled:opacity-30" onClick={() => run(() => api("/api/settings", "PUT", { tags: (state.settings.tags ?? []).filter((x) => x !== t) }), "Etiqueta quitada")}><X className="size-3" /></button>
-                  </Badge>
-                );
-              })}
-            </div>
-            <form className="flex gap-2" onSubmit={async (e) => { e.preventDefault(); const n = normalizeTag(newTag); if (validTag(n) && await run(() => api("/api/settings", "PUT", { tags: [...new Set([...(state.settings.tags ?? []), n])] }), "Etiqueta creada")) setNewTag(""); }}>
-              <Input value={newTag} maxLength={24} onChange={(e) => setNewTag(e.target.value)} placeholder="Nueva etiqueta" aria-label="Nueva etiqueta" />
-              <Button disabled={!validTag(normalizeTag(newTag))}><Plus /> Agregar</Button>
-            </form>
-          </CardContent>
+          <CardHeader><CardTitle className="text-base">Etiquetas</CardTitle><CardDescription>Crea las tuyas (ej. “regalo”, “salida”), cámbiales el nombre o el color, o elimínalas.</CardDescription></CardHeader>
+          <CardContent><TagsManager /></CardContent>
         </Card>
 
         <Card className="lg:col-span-2">

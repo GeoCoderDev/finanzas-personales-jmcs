@@ -65,6 +65,50 @@ export function cumulative(s: AppState, ym: string) {
   });
 }
 
+/** Ritmo del mes frente al tope: gasto acumulado y la línea ideal para llegar justo al tope. */
+export function capPace(s: AppState, ym: string) {
+  const c = monthlyCap(s, ym);
+  if (!c) return null;
+  const dim = daysInMonth(ym), lastDay = ym === s.today.slice(0, 7) ? Number(s.today.slice(8)) : dim;
+  const rows = inMonth(expenses(s), ym);
+  let acc = 0;
+  return Array.from({ length: dim }, (_, i) => {
+    const d = i + 1;
+    acc += sum(rows.filter((t) => Number(t.date.slice(8)) === d));
+    return { day: d, gastado: d <= lastDay ? acc : null, tope: Math.round((c.cap * d) / dim) };
+  });
+}
+
+/** Pagos fijos (registrados como recurrentes) frente al resto del gasto del mes. */
+export function fixedVsVariable(s: AppState, ym: string) {
+  const keys = new Set(s.recurring.map((r) => conceptKey(r.concept)));
+  const rows = inMonth(expenses(s), ym);
+  return [
+    { name: "Pagos fijos", amount: sum(rows.filter((t) => keys.has(conceptKey(t.concept)))) },
+    { name: "Variable", amount: sum(rows.filter((t) => !keys.has(conceptKey(t.concept)))) },
+  ];
+}
+
+/** Gasto por etiqueta en los últimos meses (las 4 etiquetas con más gasto en el periodo). */
+export function monthlyByTag(s: AppState, ym: string, count = 6) {
+  const months = Array.from({ length: count }, (_, i) => addMonths(ym, i - count + 1));
+  const rows = expenses(s).filter((t) => months.includes(t.date.slice(0, 7)));
+  const tags = groupSum(rows, (t) => t.tag).slice(0, 4).map((g) => g.key);
+  return { tags, data: months.map((m) => ({ month: m, ...Object.fromEntries(tags.map((tag) => [tag, sum(rows.filter((t) => t.date.startsWith(m) && t.tag === tag))])) })) };
+}
+
+/** Tasa de ahorro por mes: (ingresos − egresos) / ingresos, en %. */
+export function savingsRate(s: AppState, ym: string, count = 6) {
+  return monthlyFlow(s, ym, count).map((m) => ({ month: m.month, tasa: m.ingresos > 0 ? Math.round(((m.ingresos - m.egresos) / m.ingresos) * 100) : 0 }));
+}
+
+/** Las 6 categorías con más gasto este mes, contra el mes anterior. */
+export function versusPrevious(s: AppState, ym: string) {
+  const cur = inMonth(expenses(s), ym), old = inMonth(expenses(s), addMonths(ym, -1));
+  const name = (id: number) => s.categories.find((c) => c.id === id)?.name ?? "?";
+  return groupSum(cur, (t) => t.categoryId).slice(0, 6).map((g) => ({ name: name(g.key), actual: g.amount, anterior: sum(old.filter((t) => t.categoryId === g.key)) }));
+}
+
 export const WEEKDAYS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
 export const weekday = (date: string) => (new Date(date + "T00:00:00Z").getUTCDay() + 6) % 7;
 

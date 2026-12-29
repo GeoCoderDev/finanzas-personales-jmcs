@@ -8,6 +8,7 @@ import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
 import * as A from "@/lib/analytics";
 import { conceptKey } from "@/lib/concepts";
 import { money, shortMonth, dayLabel } from "@/lib/format";
+import { tagColor, tagLabel } from "@/lib/tags";
 import { KIND_LABEL, type AppState, type Widget } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Columns, Donut, Lines, Meter, Ranking } from "./charts";
@@ -159,7 +160,27 @@ export const WIDGETS: { id: string; title: string; wide?: boolean; hidden?: bool
   { id: "goals", title: "Fondos y metas", render: ({ state }) => <Goals state={state} /> },
   { id: "top", title: "Top 10 conceptos", hidden: true, render: ({ state, month }) => <Ranking data={byConcept(A.inMonth(A.expenses(state), month)).slice(0, 10)} /> },
   { id: "small", title: "Gastos hormiga", hidden: true, render: ({ state, month }) => <Ranking empty="No hay gastos pequeños repetidos." data={A.smallExpenses(state, month).repeated.map((r) => ({ name: r.concept, amount: r.amount, detail: `${r.count}×` }))} /> },
-  { id: "tags", title: "Gastos por etiqueta", hidden: true, render: ({ state, month }) => <Ranking data={A.groupSum(A.inMonth(A.expenses(state), month), (t) => t.tag).map((g) => ({ name: g.key, amount: g.amount, detail: `${g.count}×` }))} /> },
+  { id: "tags", title: "Gastos por etiqueta", hidden: true, render: ({ state, month }) => {
+    const groups = A.groupSum(A.inMonth(A.expenses(state), month), (t) => t.tag);
+    return <Donut data={groups.map((g) => ({ name: tagLabel(g.key), amount: g.amount }))} colors={Object.fromEntries(groups.map((g) => [tagLabel(g.key), tagColor(state.settings, g.key)]))} />;
+  } },
+  { id: "tagtrend", title: "Etiquetas mes a mes", hidden: true, wide: true, render: ({ state, month }) => {
+    const { tags, data } = A.monthlyByTag(state, month);
+    return tags.length
+      ? <Columns x="label" series={tags.map((t) => ({ key: t.replace(/\W/g, "_"), label: tagLabel(t), color: tagColor(state.settings, t) }))}
+          data={data.map((m) => ({ label: shortMonth(m.month), ...Object.fromEntries(tags.map((t) => [t.replace(/\W/g, "_"), (m as Record<string, number | string>)[t]])) }))} />
+      : <Empty>Sin datos todavía.</Empty>;
+  } },
+  { id: "impulsive", title: "Gasto impulsivo por mes", hidden: true, render: ({ state, month }) => <Columns x="label" series={[{ key: "impulsivo", label: "Impulsivo", color: tagColor(state.settings, "impulsivo") }]}
+    data={A.monthlyFlow(state, month).map((m) => ({ label: shortMonth(m.month), impulsivo: A.sum(A.inMonth(A.expenses(state), m.month).filter((t) => t.tag === "impulsivo")) }))} /> },
+  { id: "cappace", title: "Ritmo frente a tu tope", hidden: true, render: ({ state, month }) => {
+    const data = A.capPace(state, month);
+    return data ? <Lines x="day" series={[{ key: "gastado", label: "Gastado", color: "var(--chart-1)" }, { key: "tope", label: "Línea del tope", color: "var(--chart-2)" }]} data={data} /> : <Empty>Define un tope de gasto en el inicio para ver tu ritmo.</Empty>;
+  } },
+  { id: "fixedvar", title: "Fijo vs variable", hidden: true, render: ({ state, month }) => <Donut data={A.fixedVsVariable(state, month).filter((d) => d.amount > 0)} /> },
+  { id: "versus", title: "Categorías vs mes anterior", hidden: true, wide: true, render: ({ state, month }) => <Columns x="name" series={[{ key: "actual", label: "Este mes" }, { key: "anterior", label: "Mes anterior" }]} data={A.versusPrevious(state, month)} /> },
+  { id: "biggest", title: "Compras más grandes del mes", hidden: true, render: ({ state, month }) => <Ranking empty="Sin gastos este mes." data={[...A.inMonth(A.expenses(state), month)].sort((a, b) => b.amount - a.amount).slice(0, 8).map((t) => ({ name: t.concept, amount: t.amount, detail: dayLabel(t.date) }))} /> },
+  { id: "saving", title: "Tasa de ahorro por mes (%)", hidden: true, render: ({ state, month }) => <Columns percent x="label" series={[{ key: "tasa", label: "% de tus ingresos que te quedó" }]} data={A.savingsRate(state, month).map((m) => ({ label: shortMonth(m.month), tasa: m.tasa }))} /> },
   { id: "weekday", title: "Gasto por día de la semana", hidden: true, render: ({ state, month }) => <Columns x="name" series={[{ key: "amount", label: "Gasto" }]} data={A.byWeekday(A.inMonth(A.expenses(state), month))} /> },
   { id: "balance", title: "Evolución del saldo", hidden: true, render: ({ state, month }) => <Lines x="label" series={[{ key: "saldo", label: "Saldo disponible" }]} data={A.monthlyFlow(state, month, 12).map((m) => ({ ...m, label: shortMonth(m.month) }))} /> },
   { id: "income", title: "Ingresos por categoría", hidden: true, render: ({ state, month }) => <Ranking data={byCategory(state, A.inMonth(A.incomes(state), month))} /> },

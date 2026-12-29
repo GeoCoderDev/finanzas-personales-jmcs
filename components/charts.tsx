@@ -9,29 +9,29 @@ import { Empty } from "./page";
 const compact = (v: number) => (Math.abs(v) >= 100000 ? `${(v / 100000).toFixed(1)}k` : String(Math.round(v / 100)));
 export const COLORS = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)", "var(--chart-6)"];
 
-interface Series { key: string; label: string }
-const configOf = (series: Series[]): ChartConfig => Object.fromEntries(series.map((s, i) => [s.key, { label: s.label, color: COLORS[i] }]));
+interface Series { key: string; label: string; color?: string }
+const configOf = (series: Series[]): ChartConfig => Object.fromEntries(series.map((s, i) => [s.key, { label: s.label, color: s.color ?? COLORS[i] }]));
 
 /** Fila del tooltip: color, nombre y monto. */
-const row = (config: ChartConfig) => (value: unknown, name: unknown, item: { color?: string; payload?: { fill?: string } }) => (
+const row = (config: ChartConfig, percent = false) => (value: unknown, name: unknown, item: { color?: string; payload?: { fill?: string } }) => (
   <div className="flex w-full items-center justify-between gap-4">
     <span className="flex items-center gap-1.5 text-muted-foreground">
       <i className="size-2 rounded-[2px]" style={{ background: item.color ?? item.payload?.fill }} />
       {config[String(name)]?.label ?? String(name)}
     </span>
-    <span className="font-medium tabular text-foreground">{money(Number(value))}</span>
+    <span className="font-medium tabular text-foreground">{percent ? `${Number(value)}%` : money(Number(value))}</span>
   </div>
 );
 
-export function Columns({ data, x, series }: { data: object[]; x: string; series: Series[] }) {
+export function Columns({ data, x, series, percent }: { data: object[]; x: string; series: Series[]; percent?: boolean }) {
   const config = configOf(series);
   return (
     <ChartContainer config={config} className="h-56 w-full">
       <BarChart data={data} barGap={2} accessibilityLayer>
         <CartesianGrid vertical={false} />
         <XAxis dataKey={x} tickLine={false} axisLine={false} tickMargin={8} />
-        <YAxis width={40} tickLine={false} axisLine={false} tickFormatter={compact} />
-        <ChartTooltip cursor={{ fill: "var(--muted)", opacity: 0.5 }} content={<ChartTooltipContent formatter={row(config)} />} />
+        <YAxis width={40} tickLine={false} axisLine={false} tickFormatter={percent ? (v: number) => `${v}%` : compact} />
+        <ChartTooltip cursor={{ fill: "var(--muted)", opacity: 0.5 }} content={<ChartTooltipContent formatter={row(config, percent)} />} />
         {series.length > 1 && <ChartLegend content={<ChartLegendContent />} />}
         {series.map((s) => <Bar key={s.key} dataKey={s.key} name={s.key} fill={`var(--color-${s.key})`} radius={[4, 4, 0, 0]} maxBarSize={36} isAnimationActive={false} />)}
       </BarChart>
@@ -56,12 +56,12 @@ export function Lines({ data, x, series }: { data: object[]; x: string; series: 
 }
 
 /** Dona con las 5 partes mayores; el resto se agrupa en "Resto". */
-export function Donut({ data }: { data: { name: string; amount: number }[] }) {
+export function Donut({ data, colors }: { data: { name: string; amount: number }[]; colors?: Record<string, string> }) {
   const total = data.reduce((s, d) => s + d.amount, 0);
   if (!total) return <Empty>Sin datos este mes.</Empty>;
   const top = data.slice(0, 5);
   const rest = data.slice(5).reduce((s, d) => s + d.amount, 0);
-  const parts = (rest ? [...top, { name: "Resto", amount: rest }] : top).map((p, i) => ({ ...p, fill: p.name === "Resto" ? COLORS[5] : COLORS[i] }));
+  const parts = (rest ? [...top, { name: "Resto", amount: rest }] : top).map((p, i) => ({ ...p, fill: p.name === "Resto" ? COLORS[5] : colors?.[p.name] ?? COLORS[i] }));
   const config: ChartConfig = Object.fromEntries(parts.map((p) => [p.name, { label: p.name, color: p.fill }]));
   return (
     <div className="grid items-center gap-4 sm:grid-cols-[200px_1fr]">

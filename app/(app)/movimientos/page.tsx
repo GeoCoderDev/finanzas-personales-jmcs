@@ -13,7 +13,7 @@ import { Empty, PageHeader } from "@/components/page";
 import { Pick } from "@/components/pick";
 import { api, useStore } from "@/components/store";
 import { dayLabel, money, monthLabel } from "@/lib/format";
-import { allTags, tagLabel } from "@/lib/tags";
+import { allTags, tagColor, tagLabel } from "@/lib/tags";
 import type { Tx } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -78,7 +78,7 @@ export default function Movimientos() {
                   {t.note && <div className="truncate text-xs text-muted-foreground">{t.note}</div>}
                 </TableCell>
                 <TableCell className="hidden md:table-cell"><Badge variant="secondary" className="font-normal">{names.get(t.categoryId)}</Badge></TableCell>
-                <TableCell className="hidden sm:table-cell">{t.tag !== "planificado" && <Badge variant="outline" className="font-normal">{t.tag}</Badge>}</TableCell>
+                <TableCell className="hidden sm:table-cell">{t.tag !== "planificado" && <Badge variant="outline" className="gap-1.5 font-normal"><i className="size-2 rounded-full" style={{ background: tagColor(state.settings, t.tag) }} />{t.tag}</Badge>}</TableCell>
                 <TableCell className={cn("text-right font-medium tabular", t.type === "ingreso" && "text-good")}>{t.type === "ingreso" ? "+" : ""}{money(t.amount)}</TableCell>
                 <TableCell><Button variant="ghost" size="icon" className="size-8" aria-label="Editar" onClick={(e) => { e.stopPropagation(); edit(t); }}><Pencil /></Button></TableCell>
               </TableRow>
