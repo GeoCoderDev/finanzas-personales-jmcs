@@ -15,11 +15,13 @@ CREATE TABLE IF NOT EXISTS transactions (
   concept TEXT NOT NULL,
   amount_cents BIGINT NOT NULL CHECK (amount_cents > 0),
   note TEXT NOT NULL DEFAULT '',
-  tag TEXT NOT NULL DEFAULT 'planificado' CHECK (tag IN ('planificado','impulsivo','imprevisto','emergencia')),
+  tag TEXT NOT NULL DEFAULT 'planificado',
   source TEXT NOT NULL DEFAULT 'manual' CHECK (source IN ('manual','voz','texto','boleta','excel')),
   batch_id UUID,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+-- Las etiquetas ya no son fijas: el usuario puede crear las suyas (bases ya existentes)
+ALTER TABLE transactions DROP CONSTRAINT IF EXISTS transactions_tag_check;
 CREATE INDEX IF NOT EXISTS transactions_date_idx ON transactions (date DESC, id DESC);
 CREATE INDEX IF NOT EXISTS transactions_batch_idx ON transactions (batch_id);
 CREATE TABLE IF NOT EXISTS goals (

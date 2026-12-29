@@ -1,12 +1,11 @@
 import { z } from "zod";
-import { body, handler, HttpError, zDate, zId, zText } from "@/lib/api";
+import { body, handler, HttpError, zDate, zId, zTag, zText } from "@/lib/api";
 import { MAX_CHANGES } from "@/lib/command";
 import { tx } from "@/lib/db";
-import { TAGS } from "@/lib/types";
 
 const row = z.object({
   id: zId, date: zDate, type: z.enum(["ingreso", "egreso"]), categoryId: zId, concept: zText, amount: z.number().int().positive(),
-  note: z.string().max(500), tag: z.enum(TAGS), source: z.string().max(30), batchId: z.string().uuid().nullable(),
+  note: z.string().max(500), tag: zTag, source: z.string().max(30), batchId: z.string().uuid().nullable(),
 });
 
 /** Deshacer: vuelve a dejar los movimientos como estaban (los recrea si fueron eliminados). */

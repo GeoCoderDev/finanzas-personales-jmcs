@@ -3,7 +3,7 @@ import { body, handler } from "@/lib/api";
 import { planSchema, resolveCommand } from "@/lib/command";
 import { loadState } from "@/lib/data";
 import { generate } from "@/lib/gemini";
-import { TAGS } from "@/lib/types";
+import { allTags } from "@/lib/tags";
 
 export const maxDuration = 45;
 
@@ -42,7 +42,7 @@ export const POST = handler(async (req) => {
 Hoy: ${s.today}.
 Categorías de egreso: ${list("egreso")}.
 Categorías de ingreso: ${list("ingreso")}.
-Etiquetas válidas: ${TAGS.join(", ")}.
+Etiquetas válidas: ${allTags(s.settings, s.transactions).join(", ")}.
 
 action: "update" para cambiar categoría, concepto, etiqueta o nota; "delete" SOLO si pide eliminar o borrar explícitamente; "none" si no es una orden de modificar (pregunta, saludo, ambiguo) y explica en "message" en una frase.
 filter (todo en blanco/vacío/0 si no aplica; nunca inventes criterios que el usuario no dijo):
@@ -56,6 +56,6 @@ Ejemplos: "pasa todo lo de pichanga a Deportes" -> update, conceptContains ["pic
     30000,
   );
   const plan = planSchema.parse(JSON.parse(raw));
-  const r = resolveCommand(plan, s);
+  const r = resolveCommand(plan, { ...s, tags: allTags(s.settings, s.transactions) });
   return r.ok ? { preview: r.preview, message: plan.message } : { message: r.message };
 });

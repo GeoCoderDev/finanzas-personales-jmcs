@@ -11,6 +11,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Field } from "@/components/field";
+import { Waveform } from "@/components/waveform";
+import { DictateButton } from "@/components/dictate";
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PageHeader } from "@/components/page";
@@ -36,10 +38,12 @@ export default function Registrar() {
   const [review, setReview] = useState<Review | null>(null);
   const [saved, setSaved] = useState<{ batchId: string; transcript: string; items: Draft[] } | null>(null);
   const [seconds, setSeconds] = useState<number | null>(null);
+  const [stream, setStream] = useState<MediaStream | null>(null);
   const recorder = useRef<MediaRecorder | null>(null);
   const timer = useRef<ReturnType<typeof setInterval>>(undefined);
   const hintRef = useRef("");
   hintRef.current = hint;
+  const addHint = (t: string) => setHint((h) => `${h ? `${h} ` : ""}${t}`.slice(0, 500));
   const category = (id: number) => state.categories.find((c) => c.id === id)?.name;
 
   useEffect(() => () => {
@@ -74,17 +78,18 @@ export default function Registrar() {
     if (recorder.current?.state === "recording") { recorder.current.stop(); return; }
     setError("");
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const rec = new MediaRecorder(stream);
+      const media = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const rec = new MediaRecorder(media);
       const chunks: Blob[] = [];
       rec.ondataavailable = (e) => chunks.push(e.data);
       rec.onstop = () => {
-        clearInterval(timer.current); setSeconds(null);
-        stream.getTracks().forEach((t) => t.stop());
+        clearInterval(timer.current); setSeconds(null); setStream(null);
+        media.getTracks().forEach((t) => t.stop());
         capture("voz", async () => ({ kind: "voz", mimeType: "audio/wav", hint: hintRef.current, data: await toWav(new Blob(chunks, { type: rec.mimeType })) }));
       };
       recorder.current = rec;
       rec.start();
+      setStream(media);
       let s = 0;
       setSeconds(0);
       timer.current = setInterval(() => { setSeconds(++s); if (s >= MAX_SECONDS && rec.state === "recording") rec.stop(); }, 1000);
@@ -153,12 +158,22 @@ export default function Registrar() {
                 className={cn("size-24 rounded-full shadow-md", seconds !== null && "animate-pulse bg-bad text-white hover:bg-bad/90")}>
                 {seconds !== null ? <Square className="size-9 fill-current" /> : <Mic className="size-9" />}
               </Button>
+              {seconds !== null && (
+                <div className="flex w-full max-w-xs items-center gap-3 rounded-full border bg-muted/40 px-4 py-2 text-bad">
+                  <span className="size-2 shrink-0 animate-pulse rounded-full bg-bad" aria-hidden />
+                  <Waveform stream={stream} className="h-8 min-w-0 flex-1" />
+                  <span className="shrink-0 text-sm tabular-nums text-foreground">{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}</span>
+                </div>
+              )}
               <p className="text-center text-sm text-muted-foreground">
                 {seconds !== null ? `Grabando… ${seconds}s (toca para terminar)` : "Di, por ejemplo: “gasté 20 soles en café y 5 en un emoliente”"}
               </p>
             </div>
             <Field label="Indicación para la grabación (opcional)" hint="Ej. “las pilas ponlas como Pilas”, “todo esto fue impulsivo”. Si escribes el texto abajo, pon ahí mismo lo que necesites.">
-              <Input value={hint} maxLength={500} onChange={(e) => setHint(e.target.value)} placeholder="Qué concepto o categoría usar…" disabled={seconds !== null || !!busy} />
+              <div className="flex gap-2">
+                <Input value={hint} maxLength={500} onChange={(e) => setHint(e.target.value)} placeholder="Qué concepto o categoría usar…" disabled={seconds !== null || !!busy} />
+                <DictateButton onText={addHint} disabled={seconds !== null || !!busy} />
+              </div>
             </Field>
             <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (text.trim()) capture("texto", async () => ({ kind: "texto", text })); }}>
               <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="…o escríbelo aquí" aria-label="Escribir movimientos" />
@@ -176,7 +191,10 @@ export default function Registrar() {
               onChange={(e) => { setFile(e.target.files?.[0] ?? null); e.target.value = ""; }} />
             {file && <p className="flex items-center justify-between gap-2 rounded-lg border bg-muted/40 px-3 py-2 text-sm"><span className="min-w-0 truncate">{file.name}</span><button type="button" className="shrink-0 text-xs text-muted-foreground hover:text-foreground" onClick={() => setFile(null)}>Quitar</button></p>}
             <Field label="Indicación (opcional)" hint="Ej. “el arroz y los fideos van como Abarrotes”, “usa el concepto Pan para las bolsas de pan”.">
-              <Textarea value={hint} maxLength={500} rows={2} onChange={(e) => setHint(e.target.value)} placeholder="Qué concepto o categoría usar para ciertos ítems…" disabled={!!busy} />
+              <div className="flex items-start gap-2">
+                <Textarea value={hint} maxLength={500} rows={2} onChange={(e) => setHint(e.target.value)} placeholder="Qué concepto o categoría usar para ciertos ítems…" disabled={!!busy} />
+                <DictateButton onText={addHint} disabled={!!busy} />
+              </div>
             </Field>
             <Button disabled={!file || !!busy} onClick={() => file && capture("boleta", async () => ({ kind: "boleta", hint, ...(await prepareReceipt(file)) }))}><Receipt /> Analizar boleta</Button>
           </CardContent>

@@ -3,7 +3,8 @@
 import { z } from "zod";
 import { conceptKey } from "./concepts";
 import { isDate } from "./format";
-import { TAGS, type Category, type Tag, type Tx } from "./types";
+import { allTags, normalizeTag } from "./tags";
+import type { Category, Tag, Tx } from "./types";
 
 export const MAX_CHANGES = 500;
 
@@ -59,7 +60,7 @@ function matchesTerm(tx: Tx, term: string) {
   return !!k && conceptKey(tx.concept).includes(k);
 }
 
-export function resolveCommand(plan: Plan, state: { categories: Category[]; transactions: Tx[] }): Resolved {
+export function resolveCommand(plan: Plan, state: { categories: Category[]; transactions: Tx[]; tags?: string[] }): Resolved {
   if (plan.action === "none") return { ok: false, message: plan.message || "No entendí qué cambio quieres hacer." };
   const f = plan.filter;
   const byName = (name: string) => state.categories.filter((c) => plain(c.name) === plain(name));
@@ -73,7 +74,8 @@ export function resolveCommand(plan: Plan, state: { categories: Category[]; tran
   if (missing) return { ok: false, message: `No existe la categoría «${missing.n}» para filtrar. Revisa el nombre.` };
   const wantedCatIds = new Set(filterCats.flatMap((c) => c.ids));
   const type = f.type === "ingreso" || f.type === "egreso" ? f.type : "";
-  const tag = TAGS.find((t) => t === f.tag);
+  const tagList = state.tags ?? allTags({}, state.transactions);
+  const tag = tagList.find((t) => t === normalizeTag(f.tag));
 
   const matches = state.transactions.filter((t) =>
     (!f.conceptContains.length || f.conceptContains.some((term) => matchesTerm(t, term))) &&
@@ -124,8 +126,8 @@ export function resolveCommand(plan: Plan, state: { categories: Category[]; tran
   }
   const concept = cap(plan.set.concept.trim().replace(/\s+/g, " ").slice(0, 120));
   if (concept) describe.push(`Concepto → ${concept}`);
-  const newTag = TAGS.find((t) => t === plain(plan.set.tag));
-  if (plan.set.tag && !newTag) notes.push(`La etiqueta «${plan.set.tag}» no existe (usa: ${TAGS.join(", ")}); no se cambia`);
+  const newTag = tagList.find((t) => t === normalizeTag(plan.set.tag));
+  if (plan.set.tag && !newTag) notes.push(`La etiqueta «${plan.set.tag}» no existe (usa: ${tagList.join(", ")}); no se cambia`);
   if (newTag) describe.push(`Etiqueta → ${newTag}`);
   const note = plan.set.note.trim().slice(0, 500);
   if (note) describe.push(`Nota → ${note}`);

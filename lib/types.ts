@@ -1,6 +1,7 @@
 export type TxType = "ingreso" | "egreso";
 export const TAGS = ["planificado", "impulsivo", "imprevisto", "emergencia"] as const;
-export type Tag = (typeof TAGS)[number];
+/** Etiquetas base. El usuario puede crear más (Settings.tags), por eso Tag es texto libre. */
+export type Tag = string;
 export type Source = "manual" | "voz" | "texto" | "boleta" | "excel";
 
 export interface Category { id: number; name: string; type: TxType; budget: number | null; isSavings: boolean; archived: boolean }
@@ -15,7 +16,7 @@ export interface Contribution { id: number; goalId: number; date: string; amount
 export interface Recurring { id: number; concept: string; categoryId: number; amount: number; day: number }
 export interface Widget { id: string; visible: boolean; wide: boolean }
 /** caps: tope máximo de egresos por mes ("AAAA-MM" -> céntimos). Rige desde ese mes hasta que otro lo cambie; 0 = sin tope. */
-export interface Settings { initialBalance: number; smallExpense: number; dashboard: Widget[]; caps?: Record<string, number> }
+export interface Settings { initialBalance: number; smallExpense: number; dashboard: Widget[]; caps?: Record<string, number>; tags?: string[] }
 export interface AppState {
   today: string;
   aiEnabled: boolean;

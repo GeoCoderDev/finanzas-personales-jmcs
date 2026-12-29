@@ -1,14 +1,13 @@
 import { z } from "zod";
-import { body, handler, HttpError, zId, zText } from "@/lib/api";
+import { body, handler, HttpError, zId, zTag, zText } from "@/lib/api";
 import { tx } from "@/lib/db";
 import { MAX_CHANGES } from "@/lib/command";
-import { TAGS } from "@/lib/types";
 
 const update = z.object({
   id: zId,
   categoryId: z.number().int().min(0).optional(), // 0 = la categoría nueva
   concept: zText.optional(),
-  tag: z.enum(TAGS).optional(),
+  tag: zTag.optional(),
   note: z.string().max(500).optional(),
 });
 const schema = z.object({

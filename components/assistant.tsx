@@ -14,6 +14,7 @@ import type { Preview } from "@/lib/command";
 import type { AppState } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { prepareReceipt, toWav } from "./media";
+import { Waveform } from "./waveform";
 import { api, useStore } from "./store";
 
 interface Suggestion { concept: string; categoryId: number; category: string; isNew: boolean; count: number; lastAmount: number; reason: string; source: "ia" | "local" }
@@ -160,6 +161,7 @@ export function Assistant() {
   const recorder = useRef<MediaRecorder | null>(null);
   const timer = useRef<ReturnType<typeof setInterval>>(undefined);
   const discard = useRef(false);
+  const [stream, setStream] = useState<MediaStream | null>(null);
   const submitRef = useRef<(raw?: string, audio?: string) => unknown>(() => undefined);
 
   const add = useCallback((m: Omit<Msg, "id">) => { const n = ++id.current; setMsgs((list) => [...list, { ...m, id: n }]); return n; }, []);
@@ -196,7 +198,7 @@ export function Assistant() {
   const instant = (title: string, text: string) => { add({ role: "user", text: title }); add({ role: "bot", text }); };
 
   const cancelRecording = useCallback(() => {
-    clearInterval(timer.current); setSeconds(null);
+    clearInterval(timer.current); setSeconds(null); setStream(null);
     const r = recorder.current;
     if (r && r.state !== "inactive") { discard.current = true; r.stop(); }
   }, []);
@@ -211,24 +213,25 @@ export function Assistant() {
   const detach = () => setAttached((a) => { if (a) URL.revokeObjectURL(a.url); return null; });
 
   async function toggleMic() {
-    if (recorder.current?.state === "recording") { clearInterval(timer.current); setSeconds(null); recorder.current.stop(); return; }
+    if (recorder.current?.state === "recording") { clearInterval(timer.current); setSeconds(null); setStream(null); recorder.current.stop(); return; }
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const rec = new MediaRecorder(stream);
+      const media = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const rec = new MediaRecorder(media);
       const chunks: Blob[] = [];
       discard.current = false;
       rec.ondataavailable = (e) => chunks.push(e.data);
       rec.onstop = async () => {
-        stream.getTracks().forEach((t) => t.stop());
+        media.getTracks().forEach((t) => t.stop());
         if (discard.current || !chunks.length) return;
         try { const wav = await toWav(new Blob(chunks, { type: rec.mimeType })); submitRef.current(undefined, wav); }
         catch { add({ role: "bot", text: "No pude procesar el audio. Intenta de nuevo o escríbelo." }); }
       };
       recorder.current = rec;
       rec.start();
+      setStream(media);
       let n = 0;
       setSeconds(0);
-      timer.current = setInterval(() => { setSeconds(++n); if (n >= MAX_VOICE && rec.state === "recording") { clearInterval(timer.current); setSeconds(null); rec.stop(); } }, 1000);
+      timer.current = setInterval(() => { setSeconds(++n); if (n >= MAX_VOICE && rec.state === "recording") { clearInterval(timer.current); setSeconds(null); setStream(null); rec.stop(); } }, 1000);
     } catch {
       add({ role: "bot", text: "No pude usar el micrófono. Da permiso en el navegador (requiere HTTPS o localhost)." });
     }
@@ -392,7 +395,15 @@ export function Assistant() {
                   <Button type="button" variant="outline" size="icon" disabled={busy || seconds !== null} onClick={() => fileInput.current?.click()} aria-label="Adjuntar imagen"><Paperclip /></Button>
                 </>
               )}
-              <Input ref={field} value={seconds !== null ? `Grabando… ${seconds}s` : input} maxLength={600} onChange={(e) => setInput(e.target.value)} placeholder={Active.placeholder} aria-label="Mensaje al asistente" disabled={busy || seconds !== null} />
+              {seconds !== null
+                ? (
+                  <div className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-md border bg-muted/40 px-3 text-bad" role="status" aria-label="Grabando">
+                    <span className="size-2 shrink-0 animate-pulse rounded-full bg-bad" aria-hidden />
+                    <Waveform stream={stream} className="h-6 min-w-0 flex-1" />
+                    <span className="shrink-0 text-xs tabular-nums text-foreground">{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}</span>
+                  </div>
+                )
+                : <Input ref={field} value={input} maxLength={600} onChange={(e) => setInput(e.target.value)} placeholder={Active.placeholder} aria-label="Mensaje al asistente" disabled={busy} />}
               {RICH.includes(mode) && state.aiEnabled && (
                 <Button type="button" size="icon" variant={seconds !== null ? "destructive" : "outline"} disabled={busy} onClick={toggleMic} className={cn(seconds !== null && "animate-pulse")}
                   aria-label={seconds !== null ? "Detener y enviar nota de voz" : "Hablar"}>{seconds !== null ? <Square className="fill-current" /> : <Mic />}</Button>

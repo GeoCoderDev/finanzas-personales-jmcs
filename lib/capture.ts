@@ -3,6 +3,7 @@ import { z } from "zod";
 import { conceptKey, matchConcept, similarity, tokens, type KnownConcept } from "./concepts";
 import { isDate } from "./format";
 import { TAGS, type Category, type Draft, type Tx } from "./types";
+import { normalizeTag } from "./tags";
 
 export const aiSchema = z.object({
   transcript: z.string().default(""),
@@ -23,7 +24,7 @@ export const aiSchema = z.object({
 
 type AiItem = Omit<z.infer<typeof aiSchema>["items"][number], "original"> & { original?: string };
 
-export function toDrafts(items: AiItem[], ctx: { today: string; categories: Category[]; known: KnownConcept[]; transactions: Tx[] }): Draft[] {
+export function toDrafts(items: AiItem[], ctx: { today: string; categories: Category[]; known: KnownConcept[]; transactions: Tx[]; tags?: string[] }): Draft[] {
   const lower = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").trim();
   return items.map((item) => {
     const type = item.type === "ingreso" ? "ingreso" as const : "egreso" as const;
@@ -64,7 +65,7 @@ export function toDrafts(items: AiItem[], ctx: { today: string; categories: Cate
     const note = item.note.trim().slice(0, 500) || (original && conceptKey(original) !== conceptKey(concept) ? original : match && raw.split(" ").length > concept.split(" ").length ? raw : "");
     return {
       date, type, categoryId: category!.id, concept, amount, note,
-      tag: TAGS.find((t) => t === item.tag) ?? "planificado",
+      tag: (ctx.tags ?? [...TAGS]).find((t) => t === normalizeTag(item.tag)) ?? "planificado",
       matched: !!match,
       doubt: doubts.join(" · "),
       duplicate: ctx.transactions.some((t) => t.date === date && t.amount === amount && conceptKey(t.concept) === conceptKey(concept)),

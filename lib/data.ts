@@ -3,7 +3,13 @@ import { todayIn } from "./format";
 import type { AppState, Category, Settings, Tx } from "./types";
 
 export const timeZone = () => process.env.APP_TIMEZONE || "America/Lima";
-export const DEFAULT_SETTINGS: Settings = { initialBalance: 0, smallExpense: 1000, dashboard: [], caps: {} };
+export const DEFAULT_SETTINGS: Settings = { initialBalance: 0, smallExpense: 1000, dashboard: [], caps: {}, tags: [] };
+
+/** Etiquetas que creó el usuario (las base no se guardan). */
+export async function customTags(): Promise<string[]> {
+  const r = await db().query(`SELECT value FROM settings WHERE key = 'tags'`);
+  return Array.isArray(r.rows[0]?.value) ? r.rows[0].value.filter((t: unknown) => typeof t === "string") : [];
+}
 
 export async function categories(): Promise<Category[]> {
   const r = await db().query(`SELECT id, name, type, budget_cents AS budget, is_savings AS "isSavings", archived FROM categories ORDER BY type, id`);

@@ -2,7 +2,8 @@
 import { useMemo } from "react";
 import { knownConcepts, matchConcept } from "@/lib/concepts";
 import { toCents } from "@/lib/format";
-import { TAGS, type Tag, type TxType } from "@/lib/types";
+import { TagPicker } from "@/components/tag-picker";
+import type { Tag, TxType } from "@/lib/types";
 import { Input } from "@/components/ui/input";
 import { ConceptCombobox } from "./concept-combobox";
 import { Field } from "./field";
@@ -49,7 +50,7 @@ export function EntryFields({ value, onChange }: { value: Form; onChange: (f: Fo
       </Field>
       <Field label="Monto (S/)"><Input type="number" inputMode="decimal" step="0.01" min="0.01" placeholder="0.00" className="tabular" value={value.amount} onChange={(e) => set({ amount: e.target.value })} required /></Field>
       <Field label="Etiqueta">
-        <Pick label="Etiqueta" value={value.tag} onChange={(tag) => set({ tag })} options={TAGS.map((t) => ({ value: t, label: t[0].toUpperCase() + t.slice(1) }))} />
+        <TagPicker value={value.tag} onChange={(tag) => set({ tag })} />
       </Field>
       <Field label="Nota" className="sm:col-span-2"><Input value={value.note} maxLength={500} placeholder="Opcional" onChange={(e) => set({ note: e.target.value })} /></Field>
     </>

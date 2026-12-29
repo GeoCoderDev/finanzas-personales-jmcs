@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { COOKIE, validSession } from "./auth";
 import { isDate } from "./format";
-import { TAGS } from "./types";
+import { normalizeTag, validTag } from "./tags";
 
 export class HttpError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -37,6 +37,9 @@ export const zDate = z.string().refine(isDate);
 export const zCents = z.number().int().positive().max(100_000_000_000);
 export const zId = z.number().int().positive();
 export const zText = z.string().trim().min(1).max(120);
+/** Etiqueta: base o creada por el usuario. */
+export const zTag = z.string().transform(normalizeTag).refine(validTag, "Etiqueta no válida (1 a 24 letras, números, espacios o guiones)");
+
 export const zTx = z.object({
   date: zDate,
   type: z.enum(["ingreso", "egreso"]),
@@ -44,5 +47,5 @@ export const zTx = z.object({
   concept: zText,
   amount: zCents,
   note: z.string().trim().max(500).default(""),
-  tag: z.enum(TAGS).default("planificado"),
+  tag: zTag.default("planificado"),
 });

@@ -13,7 +13,8 @@ import { Empty, PageHeader } from "@/components/page";
 import { Pick } from "@/components/pick";
 import { api, useStore } from "@/components/store";
 import { dayLabel, money, monthLabel } from "@/lib/format";
-import { TAGS, type Tx } from "@/lib/types";
+import { allTags, tagLabel } from "@/lib/tags";
+import type { Tx } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const ALL = "all";
@@ -46,7 +47,7 @@ export default function Movimientos() {
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
         <Pick<string> label="Mes" value={month} onChange={setMonth} options={[{ value: ALL, label: "Todos los meses" }, ...months.map((m) => ({ value: m, label: monthLabel(m) }))]} />
         <Pick<number> label="Categoría" value={category} onChange={setCategory} options={[{ value: 0, label: "Todas las categorías" }, ...state.categories.map((c) => ({ value: c.id, label: `${c.name} (${c.type})` }))]} />
-        <Pick<string> label="Etiqueta" value={tag} onChange={setTag} options={[{ value: ALL, label: "Todas las etiquetas" }, ...TAGS.map((t) => ({ value: t, label: t[0].toUpperCase() + t.slice(1) }))]} />
+        <Pick<string> label="Etiqueta" value={tag} onChange={setTag} options={[{ value: ALL, label: "Todas las etiquetas" }, ...allTags(state.settings, state.transactions).map((t) => ({ value: t, label: tagLabel(t) }))]} />
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input className="pl-9" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar concepto o nota" aria-label="Buscar" />
